@@ -1,0 +1,27 @@
+{
+  "emulators": {
+    "functions": {
+      "port": 5004
+    }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "cert.json",
+        ".secret.local",
+        "users.json",
+        "data.json",
+        "src/users.json"
+      ],
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" run build"
+      ]
+    }
+  ]
+}

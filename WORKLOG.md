@@ -1,0 +1,149 @@
+# Alia — Work Log
+
+A running record of what we changed and decided while adding MCP tools and reminders to the bot.
+Newest entries at the top. Dates are absolute.
+
+---
+
+## Current status (as of 2026-11-03)
+
+- **✅ LEAN TEST BOT FULLY WORKING END-TO-END ON WHATSAPP.** You message the test number,
+  the bot runs the AI + MCP tools and replies in the right language. Verified live
+  (contactFinder answered a "plumber in Netanya" question).
+- What made it work: a **free test number under the VERIFIED Alia business** (+1 555 154 9795,
+  app "Alia MCP test", app id 1685087779849446). The earlier test number was under a NEW
+  unverified business and got **locked (131031)** — that was the real blocker. The verified
+  business's test number delivers fine.
+- Config: `functions/.env` has a working `WHATSAPP_TOKEN` (user token "Ben Adh", has the two
+  whatsapp perms), `LEAN_TEST_PHONES=972547275324`, verify token `alia_test_verify`.
+  Webhook on the new app points to `.../leanbot/webhook`, subscribed to `messages`.
+- Connected tools: contactFinder (live directory), healthcareNavigator, govServices, benefits,
+  banking, transportation (built-in text) + OpenAI web search. Answers in fr/us/ru.
+- Known rough edge: reply latency ~15s (GPT-5 medium reasoning + tools). Can lower reasoning
+  effort or use a faster model later.
+- NEXT: add live-data tools (Bank of Israel rates, Hebcal, Kol Zchut, Open Bus, data.gov.il),
+  then the reminders feature. Grok-vs-GPT comparison still parked (needs xAI key).
+
+### (historical) Meta / WhatsApp blocker — RESOLVED
+- Grok-vs-GPT model comparison: **parked** (needs an xAI API key; would be an additive
+  local script only, no production change). Cost note: Grok ~40% cheaper on output; decision
+  should hinge on French/Russian answer quality, not price.
+
+### Meta / WhatsApp blocker (ROOT CAUSE FOUND: account locked)
+- Symptom: message in ✅, AI answer ✅, send **accepted** (API returns a message id) but the
+  reply **never arrives** on the phone.
+- RESOLVED sub-issue: the first send error `(#131005) Access denied` was a wrong token type.
+  Fixed by creating a **System User token** (`alia-bot`, business.facebook.com/settings →
+  System users, assets: `alia-test` app + `Test Messaging Account`, perms
+  `whatsapp_business_messaging` + `whatsapp_business_management`). That token now sends
+  successfully (API accepts it) and is in `functions/.env` as `WHATSAPP_TOKEN`.
+- REAL ROOT CAUSE: delivery status webhook reports **`failed`, code 131031 "Business Account
+  locked"**. The WhatsApp Business Account (WABA 1614734560394585) is locked by Meta, so no
+  message is ever delivered. This also explains why Meta's own hello_world never arrived at
+  the start.
+- NEXT STEP (Meta-side, not code): unlock the account — check WhatsApp Manager
+  (business.facebook.com/wa/manage/home) and Business Settings Security Center for a
+  restriction/appeal, submit a review request, and complete **Business Verification** (the
+  business showed as not verified / "לא אומתו"). Nothing more to do in code until the WABA is
+  unlocked; everything else (receive → AI → tools → send call) is working.
+- Test number: +1 (555) 207-9445, Phone Number ID 1304456539427870, WABA 1614734560394585.
+  Allowed recipient (LEAN_TEST_PHONES): 972547275324.
+
+### Earlier status (2026-10-24)
+
+- **No change has been made to the live bot** (`what-the-gpt`). We still have no access to that project.
+- `alia-test-7e33c` created under anaelle26@gmail.com, on the Blaze (paid) plan.
+
+---
+
+## Accounts & access (important context)
+
+| Thing | Who owns / status |
+|---|---|
+| Live Firebase project `what-the-gpt` | **No access** from anaelle26@gmail.com or benadhoute@gmail.com. Owned by a third account (possibly the developer, "Jonathan"). |
+| Test Firebase project `alia-test-7e33c` | Owned by anaelle26@gmail.com. Blaze plan on. |
+| `cert.json` in the repo | Service-account key for `what-the-gpt`. **Decision: do NOT use it to access the live project.** It stays only for the bot's own legitimate running. |
+| Meta / WhatsApp Business | Not yet checked — the most important account to confirm ownership of. |
+| Stripe, OpenAI | Not yet checked. |
+
+**Open questions to resolve:**
+- Who owns the `what-the-gpt` project, and can they add anaelle26@gmail.com as Editor?
+- Does anaelle26 have access to Alia's Meta/WhatsApp Business account? (Decides whether the live number can ever move.)
+- Is there a GitHub repo for Alia? (This folder looks like a downloaded ZIP and may be out of date vs. what is live.)
+
+---
+
+## Decisions made
+
+- **Build a separate lean test environment first**, not touch the live bot. The tools and assistant code are identical in test and production, so nothing is wasted.
+- **Lean over full replica** for now: a minimal webhook that sends WhatsApp messages straight to the MCP tool assistant — no Cloud Tasks queue, no billing/trials, no onboarding gate. Faster to test the tools; the production machinery can be added later.
+- **Tool descriptions in English only.** The model answers in the user's language anyway; this avoids the missing-translation crash and keeps one source of truth.
+- **Test rollout is phone-gated.** Only numbers in a list get the new tool assistant; everyone else keeps the current bot, with automatic fallback to the current bot if the assistant errors.
+
+---
+
+## Changes made to the code (Week 1)
+
+All changes are on this Mac only, saved in git. Nothing deployed.
+Commit: `5a0f6d1` — "Week 1: connect MCP tool assistant to test phones, fix Russian crash, smarter contacts".
+Baseline snapshot before any change: commit `af7b2fa`.
+
+### Version control & secrets
+- Initialized git in the project and saved a baseline snapshot of the original code.
+- Added secret/data files to `.gitignore` so they are never committed: `.secret.local`, `cert.json`, `users.json`, `data.json`, `leads.ts`, `inactive-users.ts`, `audience.json`, `trial-users.ts`, build output (`lib/`), `node_modules/`, `.idea/`.
+- **Noted but not changed:** the OpenAI key and WhatsApp token are hardcoded in the source (`openai.service.ts`, `whatsapp-messaging.service.ts`). They should move to Firebase Secret Manager before any public deploy.
+
+### 1. Test-phone switch — `functions/src/models/phones.ts`
+- Added `mcpTestPhones` (currently just `adminPhone`, ending …8454) and `isMcpTestPhone()`. Ignores formatting differences (`+`, spaces, `whatsapp:`).
+
+### 2. Route test phones to the tool assistant — `functions/src/services/whatsapp-messaging.service.ts`
+- New private `askAssistant()`: test phones → MCP tool assistant (with history); everyone else → regular bot unchanged.
+- If the assistant throws, it falls back to the regular bot so the user always gets an answer. Wired into both the text path and the non-Hebrew voice path.
+
+### 3. Assistant improvements — `functions/src/mcp/assistant.service.ts`
+- Now receives and sends the user's conversation history (was only the current message).
+- Uses the new single English system prompt.
+- More robust: a bad tool call no longer crashes the whole assistant; throws on total failure so the caller can fall back.
+
+### 4. Shared OpenAI client — `functions/src/mcp/llm.service.ts` (+ 3 lines in `openai.service.ts`)
+- The assistant now reuses the main bot's OpenAI client/key instead of reading an env var that is likely empty in production.
+
+### 5. Single English system prompt — `functions/src/mcp/prompts.ts`
+- Replaced the per-language prompts (Russian was empty) with one English `getAssistantPrompt(language)` that tells the model to answer in the user's language, prefer tools, use official sources for recent facts, never invent phone numbers/amounts, and keep answers WhatsApp-short.
+
+### 6. Russian crash fix — banking / healthcare / transportation `.tool.ts`
+- Added `case Language.RUSSIAN` (falls through to the English label) in each tool's `getToolDef`. Previously these returned `undefined` for Russian and crashed the whole assistant for any Russian user.
+
+### 7. Smarter contacts — `functions/src/mcp/tools/contacts/contacts.tool.ts`
+- Now filters the 163-contact directory by profession and city (accent/case-insensitive), includes nationwide ("Tout Israel") contacts, caps at 10 results, and reports clearly when there is no match. Before, it returned the entire list every time and ignored the search.
+- Gives the model the real list of professions and cities so it searches with the directory's own French terms.
+
+### 8. Local smoke-test script — `functions/scripts/try-assistant.ts`
+- Runs the assistant locally against OpenAI (no Firebase, no WhatsApp). Loads the key from `.secret.local`.
+- Usage: `cd functions && npx tsx scripts/try-assistant.ts "your question" fr|us|ru`
+
+---
+
+## Tested locally (2026-10-24) — all passed
+
+- Code compiles (`npm run build`, no errors).
+- "I need a plumber in Netanya" → `contactFinder(category: Plombiers, city: Netanya)` → returned only Netanya plumbers with real numbers.
+- "Combien font 500 euros en shekels ?" → correct (~1,740 ₪) via web search (no dedicated rate tool yet).
+- Russian healthcare question → `healthcareNavigator` ran and answered in Russian (the old crash case — now fixed).
+
+Note: Node 24 is installed on the Mac; the project targets Node 20. Fine for local building; worth matching for deploy.
+
+---
+
+## Roadmap (agreed plan)
+
+**Week 0 (in progress):** git ✅, secrets check ✅, resolve project access, submit Meta reminder templates (not started).
+**Week 1 (done, local):** fix tools, connect assistant, fallback, logging.
+**Week 2:** new live tools — exchange rates (Bank of Israel), Shabbat/holidays (Hebcal), rights/benefits (Kol Zchut — API was blocked from a test machine by anti-bot; must be re-tested from the server).
+**Week 3:** transport (Open Bus, Israel Railways), data.gov.il registries (bank branches, pharmacies), expand government guides.
+**Week 4:** reminders (read a bill, confirm, store in Firestore, hourly send skipping Shabbat/holidays, Meta template).
+**Week 5:** gradual rollout to all users.
+**Later (v2):** recurring reminders, supermarket prices, Pikud HaOref alerts, weather, flights.
+
+## Israeli MCP directory (reference)
+`agentskills.co.il/mcp` lists ~42 community MCP servers (source: github.com/skills-il/mcps and others). Useful for Olim: Kol Zchut, Open Bus, Israel Railways, Hebcal (official), Bank of Israel, data.gov.il, supermarket prices. Most run locally (stdio) and are community-maintained — plan is to copy the few useful ones into Alia's own tools rather than depend on them at runtime. Avoid the bank-scraper MCPs (they need users' bank logins).
