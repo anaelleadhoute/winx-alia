@@ -10,7 +10,10 @@
     "logs": "firebase functions:log",
     "format": "prettier --write .",
     "lint": "eslint --ext .js,.ts .",
-    "sanity:text": "tsx scripts/text-sanity.ts"
+    "sanity:text": "tsx scripts/text-sanity.ts",
+    "test:unit": "tsx --test scripts/unit/*.test.ts",
+    "try:memory": "tsx scripts/try-memory.ts",
+    "chat": "tsx scripts/chat.ts"
   },
   "engines": {
     "node": "22"

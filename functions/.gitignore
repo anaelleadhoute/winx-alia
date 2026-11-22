@@ -7,3 +7,8 @@ typings/
 
 # Node.js dependency directory
 node_modules/
+
+# Per-project env files (e.g. .env.what-the-gpt holds the live WhatsApp token)
+.env.*
+!.env.example
+.local-chat.json

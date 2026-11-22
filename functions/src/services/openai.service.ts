@@ -22,9 +22,13 @@ export const WEB_SEARCH_TOOL: WebSearchTool = {
 };
 
 export class OpenAIService {
-  private instance = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
-  });
+  // Created on first use, not at load time: Firebase's deploy step loads this code without
+  // functions/.env, and the OpenAI client refuses to start without a key.
+  private client?: OpenAI;
+  private get instance(): OpenAI {
+    if (!this.client) this.client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    return this.client;
+  }
 
   getClient() {
     return this.instance;

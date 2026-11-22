@@ -36,12 +36,23 @@ export class AssistantService {
     userText: string,
     language: Language,
     history: Message[] = [],
+    options: {
+      /** Added to the system prompt, e.g. what Alia remembers about this user. */
+      extraInstructions?: string;
+      /** Tools for this request only, e.g. the user's memory tools. */
+      extraTools?: McpTool[];
+    } = {},
   ): Promise<string> {
+    (options.extraTools || []).forEach((t) => this.mcpServer.registerTool(t));
     const tools = this.mcpServer.getTools();
     const openAiTools = this.convertToolsToOpenAI(tools);
 
+    const system = options.extraInstructions
+      ? `${getAssistantPrompt(language)}\n\n${options.extraInstructions}`
+      : getAssistantPrompt(language);
+
     let input: ResponseInput = [
-      { role: 'system', content: getAssistantPrompt(language) },
+      { role: 'system', content: system },
       ...history.map(({ role, content }) => ({ role, content })),
       { role: 'user', content: userText },
     ];

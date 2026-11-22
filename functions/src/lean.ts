@@ -18,8 +18,11 @@ import express, { Request, Response } from 'express';
 import axios from 'axios';
 import * as admin from 'firebase-admin';
 
-import { getMcpAssistant } from './mcp';
 import { Language } from './models/User';
+import { answerTurn, LANGS } from './chat/turn';
+import { firestoreStore } from './memory/firestore-store';
+
+const store = firestoreStore();
 
 if (!admin.apps.length) admin.initializeApp();
 const db = admin.firestore();
@@ -55,11 +58,6 @@ app.use(express.json());
 const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || 'alia_test_verify';
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN || '';
 
-const LANGS: Record<string, Language> = {
-  fr: Language.FRENCH,
-  us: Language.US,
-  ru: Language.RUSSIAN,
-};
 const DEFAULT_LANG = LANGS[(process.env.LEAN_LANG || 'us').toLowerCase()] || Language.US;
 
 const onlyDigits = (s: string) => (s || '').replace(/\D/g, '');
@@ -71,20 +69,6 @@ function isAllowed(phone: string): boolean {
     .filter(Boolean);
   // If no allow-list is set, answer no one (safe default).
   return allowed.length > 0 && allowed.includes(onlyDigits(phone));
-}
-
-/**
- * Lets you switch language during a test by starting a message with "fr:", "ru:" or "us:".
- */
-function parseLanguage(text: string): { language: Language; text: string } {
-  const match = text.match(/^\s*(fr|us|ru)\s*:\s*/i);
-  if (match) {
-    return {
-      language: LANGS[match[1].toLowerCase()],
-      text: text.slice(match[0].length),
-    };
-  }
-  return { language: DEFAULT_LANG, text };
 }
 
 async function sendWhatsApp(phoneNumberId: string, to: string, body: string) {
@@ -119,6 +103,10 @@ This is a testing environment.</p>
 <h2>What we process</h2>
 <p>When you message the assistant, the text of your message is processed to generate a reply.
 Messages may be sent to our AI provider (OpenAI) solely to produce that reply.</p>
+<p>To help you without asking the same questions again, the assistant keeps your recent conversation
+(for 24 hours) and short notes about you that you shared, such as your city or your children's school grade.
+It never keeps ID, passport, card or bank numbers. Ask "what do you remember about me?" to see these notes,
+"forget …" to remove one, or "delete everything" to erase them all.</p>
 <h2>What we do not do</h2>
 <p>We do not sell your data. We do not use it for advertising.</p>
 <h2>Contact</h2>
@@ -175,25 +163,23 @@ app.post('/webhook', async (req: Request, res: Response) => {
       return res.status(200).send('ok');
     }
 
-    const { language, text } = parseLanguage(message.text.body);
-    console.log(`[lean] (${language}) ${text}`);
+    const name: string | undefined = value?.contacts?.[0]?.profile?.name;
+    const turn = await answerTurn({ store, phone: from, text: message.text.body, name, defaultLanguage: DEFAULT_LANG });
+    console.log(`[lean] (${turn.language}) answered${turn.isNew ? ' a new user' : ''}`);
 
-    let answer: string;
-    try {
-      answer = await getMcpAssistant(language).processRequest(text, language, []);
-    } catch (err: any) {
-      console.error('[lean] assistant failed:', err);
-      answer =
-        language === Language.FRENCH
-          ? 'Désolé, une erreur est survenue. Réessayez.'
-          : 'Sorry, something went wrong. Please try again.';
-    }
-
-    await sendWhatsApp(phoneNumberId, from, answer);
+    await sendWhatsApp(phoneNumberId, from, turn.reply);
     console.log(`[lean] replied to ${from}`);
+
+    // Save and learn after replying, but before the 200: Cloud Functions freezes the
+    // instance once we respond.
+    const changes = await turn.finish();
+    if (changes) {
+      console.log(`[lean] memory: +${changes.add.length} ~${changes.update.length} -${changes.remove.length}`);
+    }
     return res.status(200).send('ok');
   } catch (e) {
-    console.error('[lean] handler error:', e);
+    // Message only: the full axios error includes the request headers, so the WhatsApp token.
+    console.error('[lean] handler error:', (e as any)?.message || e);
     return res.status(200).send('ok');
   }
 });

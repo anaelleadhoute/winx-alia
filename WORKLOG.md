@@ -5,6 +5,48 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-11-23 — Terminal chat (no WhatsApp needed)
+
+- The test bot can't reply on WhatsApp: its `WHATSAPP_TOKEN` (Ben's user token) died when the session
+  was logged out (Meta error 190/467). Messages still arrive (seen 2026-11-22 21:47). Fix needs a
+  System User token with no expiry, from someone with Meta Business access.
+- The same night, the reply came from the real Alia number. Not explained yet: either the message
+  went to the live number, or the live app also gets the test number's webhooks. Check once Meta
+  access is back.
+- Error logs printed the full axios error, including the WhatsApp token. Now they print only the message.
+- The reply logic moved out of `lean.ts` into `src/chat/turn.ts` (`answerTurn` → reply + `finish()`
+  to save and learn). Storage is now an interface (`memory/store.ts`) with two backends:
+  `firestore-store.ts` (bot) and `file-store.ts` (local JSON file).
+- New `npm run chat` (`scripts/chat.ts`): talk to Alia in the terminal with the same memory and tools.
+  Commands `/user <name>`, `/users`, `/memory`, `/lang`, `/reset`, `/quit`. Data in
+  `functions/.local-chat.json` (git-ignored).
+- Checked: French first message used 3 tools and saved 5 memories; a second user's dollar question
+  used `exchangeRates` and saved nothing; "tu te souviens de ma ville ?" → "Netanya".
+- Seen: the first answer was very long for WhatsApp and took 64 s. Worth shortening.
+- `leanbot` not redeployed (no working token yet).
+
+## 2026-11-18 — winx-alia, step 1: the test bot remembers
+
+- New repo `winx-alia` (private, GitHub) started from Alia-master with fresh history: the old history
+  has a hardcoded OpenAI key and the live WhatsApp token. Both now come from env:
+  `OPENAI_API_KEY` in `functions/.env`, `WHATSAPP_LIVE_TOKEN` in `functions/.env.what-the-gpt`
+  (loaded only when deploying to the live project, so the test project never gets it).
+- Test bot (`leanbot`) now keeps a profile per phone in Firestore (`users/whatsapp:+<digits>`): language,
+  name, `lastUserMessageAt`, and the last 12 messages (dropped after 24 h quiet). Before, every message
+  was answered with no history at all.
+- Memory (`functions/src/memory/`): after each reply a GPT-5 mini pass proposes add / update / remove;
+  `sanitizeChanges` drops unknown ids, duplicates, 7+ digit runs (ID, card, account), IBANs and
+  password mentions; max 40 lines of 200 chars. Memories are added to the instructions before each
+  answer. Tools `forget_memories` and `forget_all_memories` (only after the user confirms).
+  First message gets a one-line notice in fr/us/ru. Privacy page updated.
+- OpenAI client is now created on first use (the deploy step loads code without `.env`).
+- Tests: `npm run test:unit` (7 pass). Live check `npm run try:memory`: kept daughter / grade / city /
+  Maccabi, refused the teudat zehut number, ignored a one-off question, updated Tel Aviv → Netanya.
+- Deployed `leanbot` to alia-test with `npx firebase-tools@14 deploy --only functions:leanbot --project alia-test-7e33c`.
+  Not yet tried from a phone.
+- Seen in the live check: the assistant offered to "watch and notify" registration dates, which it
+  can't do yet. Fix the prompt or build watches (roadmap phase 3).
+
 ## Current status (as of 2026-11-03)
 
 - **✅ LEAN TEST BOT FULLY WORKING END-TO-END ON WHATSAPP.** You message the test number,
