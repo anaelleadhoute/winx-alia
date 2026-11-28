@@ -5,6 +5,39 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-11-29 — Shorter, faster answers, no false promises (#6, #7)
+
+- New rules in `src/mcp/prompts.ts`: answer first, 3–6 short lines (~600 chars), next 1–3 steps then
+  "Want the full steps?", at most 1–2 links and one question; each tool called once. A list of what Alia
+  can and can't do yet (no reminders, watching, paying, booking, contacting people, filling forms): she
+  never offers those, and if asked she says so and gives the link or steps.
+- Assistant now uses GPT-5 with `reasoning.effort: low` and `text.verbosity: low` (`src/mcp/llm.service.ts`).
+  `ALIA_MODEL` / `ALIA_EFFORT` env vars override it for tests.
+- `src/chat/clean.ts`: removes `?utm_source=openai` and repeated web-search citations (2 unit tests).
+- New `npm run bench` (`scripts/bench-answers.ts`): 6 fixed questions (fr/us/ru), prints time, length,
+  tools and possible false promises.
+- Results (same 6 questions):
+  | | before | after |
+  |---|---|---|
+  | average time | 25.8 s | 11.9 s |
+  | slowest | 38.5 s | 14.8 s |
+  | average length | 1,276 chars / 15 lines | 453 chars / 6 lines |
+  | false promises | 2/6 flagged | 0/6 |
+- GPT-5 mini was faster still (8.8 s) but offered "je peux lancer les démarches" and gave vaguer steps: not used.
+- Watch: with less thinking time, one answer said olim get free health coverage "the 1st year" (the rule
+  is more nuanced: 6 months, up to 12 in some cases). Keep an eye on amounts and durations.
+
+## 2026-11-23 — Memory keeps a card's type and last 4 digits
+
+- Memory may now keep "Visa ending 4580, main card" (type, last 4, what it's used for), so Alia can later
+  ask "Pay with your Visa ending 4580?". Full card numbers (7+ digits), expiry dates and CVV/CVC are still
+  dropped. Alia's instructions say so, and she tells the user she kept only the last 4 digits.
+- Fixed: the password/PIN filter used `\b`, which never matches next to Cyrillic letters, so "пароль" was
+  never blocked. Now uses Unicode letter checks. 8 unit tests pass.
+- Checked in the terminal chat: last 4 kept, full card + exp + CVV refused.
+- Seen: Alia offers to "use this card for payments", which she can't do yet (needs the payment link or
+  saved-card step).
+
 ## 2026-11-23 — Terminal chat (no WhatsApp needed)
 
 - The test bot can't reply on WhatsApp: its `WHATSAPP_TOKEN` (Ben's user token) died when the session

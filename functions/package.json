@@ -13,7 +13,8 @@
     "sanity:text": "tsx scripts/text-sanity.ts",
     "test:unit": "tsx --test scripts/unit/*.test.ts",
     "try:memory": "tsx scripts/try-memory.ts",
-    "chat": "tsx scripts/chat.ts"
+    "chat": "tsx scripts/chat.ts",
+    "bench": "tsx scripts/bench-answers.ts"
   },
   "engines": {
     "node": "22"

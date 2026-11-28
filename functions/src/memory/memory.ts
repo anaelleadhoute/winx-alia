@@ -34,12 +34,17 @@ export const MAX_MEMORY_LENGTH = 200;
 /**
  * Things never stored, whatever the model proposes: ID / passport / card / account numbers
  * (any run of 7+ digits, spaces and dashes allowed in between), Israeli IBANs, and anything
- * that names a password or a code.
+ * that names a password or a code, a card's security code or its expiry date.
+ * A card's type and last 4 digits ("Visa ending 4580") are allowed: they can't be used to pay,
+ * and let Alia ask "Pay with your Visa ending 4580?".
  */
 const SENSITIVE_PATTERNS: RegExp[] = [
   /\d(?:[\s-]?\d){6,}/, // 7+ digits: teudat zehut, passport, card, bank account
   /\bIL\d{2}\s?\d{3}/i, // Israeli IBAN
-  /\b(password|mot de passe|пароль|pin code|code pin|cvv)\b/i,
+  // Whole words, in any alphabet (\b only knows Latin letters, so it never matched "пароль").
+  /(?<![\p{L}\p{N}])(password|mot de passe|пароль|pin code|code pin|cvv|cvc)(?![\p{L}\p{N}])/iu,
+  // Card expiry date: "exp 08/27", "expire le 08/27", "valid until 08/2027", "срок действия 08/27"
+  /(?<![\p{L}\p{N}])(exp|expir\p{L}*|valid until|valable jusqu|срок действия)(?![\p{L}\p{N}]).{0,20}\d{1,2}\s?\/\s?\d{2,4}/iu,
 ];
 
 export function isSensitive(text: string): boolean {
@@ -104,7 +109,11 @@ How to use it:
 - If something here is out of date, trust what the user says now.
 - If the user asks what you remember about them, list these facts plainly (without the ids).
 - If the user asks you to forget something, call forget_memories with the matching ids, then confirm in one short sentence.
-- If the user asks you to forget everything, first ask them to confirm. Only after they confirm, call forget_all_memories with confirmed=true.`;
+- If the user asks you to forget everything, first ask them to confirm. Only after they confirm, call forget_all_memories with confirmed=true.
+- Payment cards: you do remember a card's type and last 4 digits (for example "Visa ending 4580") and what the user uses it for,
+  so you can later ask "Pay with your Visa ending 4580?". Don't tell the user you avoid this or ask permission for it.
+  You never keep a full card number, its expiry date or its security code (CVV): if the user sends them, say in one sentence
+  that you kept only the last 4 digits and suggest deleting the message.`;
 }
 
 /** Said once, on a user's very first message, under the answer. */

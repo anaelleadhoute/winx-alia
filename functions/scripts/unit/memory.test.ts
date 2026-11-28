@@ -91,3 +91,16 @@ test('the prompt lists memories with their ids', () => {
   assert.match(memoryPrompt([]), /nothing yet/);
   assert.match(learnInput([], 'hi', 'hello'), /User's latest message:\nhi/);
 });
+
+test('a card type and last 4 digits can be remembered, not the rest of the card', () => {
+  assert.equal(isSensitive('Visa ending 4580, main card'), false);
+  assert.equal(isSensitive('Max card ending 1234 for groceries'), false);
+  assert.equal(isSensitive('Carte Isracard qui finit par 9876'), false);
+  assert.equal(isSensitive('Made aliyah 03/2026 from Lyon'), false);
+  assert.equal(isSensitive('Visa 4580 1234 5678 9012'), true);
+  assert.equal(isSensitive('Visa ending 4580, exp 08/27'), true);
+  assert.equal(isSensitive('Carte valable jusqu’au 08/2027'), true);
+  assert.equal(isSensitive('Visa ending 4580, CVV 123'), true);
+  assert.equal(isSensitive('Мой пароль: kotik'), true);
+  assert.equal(isSensitive('Срок действия карты 08/27'), true);
+});

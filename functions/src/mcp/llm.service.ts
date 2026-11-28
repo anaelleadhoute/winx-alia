@@ -6,11 +6,14 @@ import {
 import {
   getOpenAiInstance,
   LLM_Model,
-  REASONING_EFFORT,
   WEB_SEARCH_TOOL,
 } from '../services/openai.service';
 
 
+
+// Less thinking time than the rest of the bot: WhatsApp users wait for each reply, and the
+// tools carry most of the knowledge. Measured with `npm run bench`.
+const ASSISTANT_EFFORT = 'low';
 
 export class LLMService {
   // Reuse the main bot's OpenAI client so both paths use the same API key.
@@ -22,12 +25,13 @@ export class LLMService {
     previousResponseId?: string,
   ): Promise<Response> {
     return this.openai.responses.create({
-      model: LLM_Model.gpt_5,
+      model: process.env.ALIA_MODEL || LLM_Model.gpt_5,
       input,
       previous_response_id: previousResponseId,
       tools: [WEB_SEARCH_TOOL, ...tools],
       tool_choice: 'auto',
-      reasoning: { effort: REASONING_EFFORT },
+      reasoning: { effort: (process.env.ALIA_EFFORT as 'minimal' | 'low' | 'medium' | 'high') || ASSISTANT_EFFORT },
+      text: { verbosity: 'low' },
     });
   }
 }

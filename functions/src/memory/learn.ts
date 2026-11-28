@@ -13,13 +13,16 @@ Decide what to change in the memory so Alia can help this user better next time.
 Keep only durable facts the user stated about themselves or their family:
 - family: children (names, ages, school grade), partner, parents they care for
 - situation: city or neighbourhood, aliyah date and country of origin, kupat holim, bank, job, status of their documents
+- payment cards: type and last 4 digits only, and what the user uses it for ("Visa ending 4580, main card",
+  "Max card ending 1234 for groceries"), kind "preference"
 - task: an ongoing procedure and how far they got ("registering Noa for school, waiting for the iriya's answer")
 - preference: answer language, short answers, voice messages
 
 Rules:
 - One short fact per line, in English, at most 200 characters. Write them as plain statements.
 - Prefer updating an existing line over adding a near-duplicate. Remove a line that is now wrong or finished.
-- Never store: ID, passport, card or bank account numbers, passwords or codes, exact medical diagnoses or treatments,
+- Never store: ID, passport or bank account numbers, full card numbers (only the last 4 digits), card expiry dates or
+  security codes (CVV), passwords or codes, exact medical diagnoses or treatments,
   or anything about other people beyond their relation to the user. "Has a kupat holim appointment pending" is fine; the illness is not.
 - Never store what Alia said, general information, or one-off questions ("asked about exchange rates").
 - Most messages change nothing: then return empty lists.

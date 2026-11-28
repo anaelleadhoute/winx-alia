@@ -8,6 +8,7 @@ import { LLMService } from './llm.service';
 import { Language } from '../models/User';
 import { Message } from '../models/gpt';
 import { getAssistantPrompt } from './prompts';
+import { cleanAnswer } from '../chat/clean';
 
 export class AssistantService {
   private mcpServer: McpServer;
@@ -41,6 +42,8 @@ export class AssistantService {
       extraInstructions?: string;
       /** Tools for this request only, e.g. the user's memory tools. */
       extraTools?: McpTool[];
+      /** Called for each tool Alia runs (used by the measurement script). */
+      onTool?: (name: string, args: string) => void;
     } = {},
   ): Promise<string> {
     (options.extraTools || []).forEach((t) => this.mcpServer.registerTool(t));
@@ -71,6 +74,9 @@ export class AssistantService {
       );
 
       previousResponseId = response.id;
+      response.output
+        .filter((item) => item.type === 'web_search_call')
+        .forEach(() => options.onTool?.('web_search', ''));
 
       const toolCalls = response.output.filter(
         (item): item is ResponseFunctionToolCall => item.type === 'function_call',
@@ -80,7 +86,7 @@ export class AssistantService {
         if (!response.output_text) {
           throw new Error('MCP assistant produced no answer');
         }
-        return response.output_text;
+        return cleanAnswer(response.output_text);
       }
 
       input = [];
@@ -88,6 +94,7 @@ export class AssistantService {
         const toolName = toolCall.name;
 
         console.log(`[mcp] Executing tool: ${toolName} ${toolCall.arguments}`);
+        options.onTool?.(toolName, toolCall.arguments);
 
         try {
           const toolArgs = JSON.parse(toolCall.arguments || '{}');
