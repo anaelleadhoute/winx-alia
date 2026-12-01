@@ -5,6 +5,74 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-12-01 — Reminders (#23)
+
+- New `functions/src/reminders/`: `reminders.ts` (limits, Israel-time conversion with summer/winter
+  time, texts, prompt), `tools.ts` (`set_reminder`, `cancel_reminder`), `deliver.ts` (`deliverDue`).
+- One-time reminders. Alia works out the date from today's date (09:00 when no time is given),
+  confirms day, date and time, and offers a reminder when a deadline comes up. Max 20 waiting per
+  user, 300 characters, up to one year ahead; texts with ID / card / account numbers are refused.
+  "Forget everything" removes them.
+- Storage: waiting reminders of all users in one Firestore collection `reminders` (so one query finds
+  the due ones); a sent or cancelled reminder is deleted. Sent reminders are added to the conversation
+  history so "merci, c'est fait" makes sense.
+- Delivery on WhatsApp: scheduled function `leanReminders`, every 5 minutes. Inside 24 h of the user's
+  last message → normal message. Outside → the Meta template named in `LEAN_REMINDER_TEMPLATE`; while
+  that is not set (template not approved yet, #24), the reminder **waits and is sent as soon as the
+  user writes again**. A failed send is retried 3 times, then dropped. The profile now keeps
+  `waPhoneNumberId` (the number the user wrote to).
+- Terminal chat: due reminders pop up in the chat (checked every 5 s); new `/reminders` command.
+- 27 unit tests pass. Checked live: "rappelle-moi dans 2 minutes de sortir le linge" arrived on time;
+  "jeudi prochain" → Thursday 09:00; cancel by asking.
+- **Not deployed, not tried on WhatsApp**: needs the new WhatsApp token (#1). Deploying `leanReminders`
+  will also turn on Cloud Scheduler in alia-test and may ask to create a Firestore index.
+- Not built: repeating reminders (weekly, monthly), skipping Shabbat and holidays (the user picks the
+  time, so nothing is moved), watching a site for changes.
+
+## 2026-12-01 — Apartment and Bituach Leumi skills, restaurant tables from Ontopo
+
+- Looked at 7 skills from agentskills.co.il (skills-il and community, MIT). They are written for another
+  kind of assistant, so nothing is installed: the useful parts are rebuilt in Alia's own format.
+- New skills in `catalog.ts` (9 in total): `rent_apartment` (6 steps, structure taken from skills-il's
+  israeli-apartment-hunting), `bituach_leumi_start`, `birth_and_maternity`, `unemployment_benefit`.
+  As before they hold no amounts: Alia checks btl.gov.il / kolzchut.org.il and gives the source.
+  The skills-il Bituach Leumi skill has almost nothing on olim, so the olim parts tell Alia to check
+  the new-immigrants page on btl.gov.il.
+- New tool `restaurantTables` (`src/mcp/tools/restaurants/`): free tables on Ontopo for a city, date,
+  time and number of people, optional kosher filter, with each restaurant's booking link. Read-only;
+  the user books on Ontopo. 25 cities/areas. `restaurant_booking` now uses it first.
+- **Ontopo is not an official API**: the tool makes the same requests as ontopo.com, with no agreement
+  with Ontopo. Fine for testing; before real users, ask Ontopo for an agreement. Any failure returns
+  "search the web instead", so Alia still answers. Not yet tried from Cloud Functions (only this Mac).
+- Alia's instructions now include today's date and time in Israel, so "Thursday evening" becomes a date.
+- Skill notes: control characters are stripped (the model wrote broken escapes for accented letters),
+  and notes are asked for in plain English.
+- 19 unit tests pass. Checked in the terminal chat: Netanya Thursday 20:00 for 4 → 2 restaurants with
+  times and links in 11 s; kosher filter works (Tel Aviv 228 → 26 venues; none kosher in Netanya that
+  evening, and Alia offered other times or cities); apartment and Bituach Leumi skills open at step 1.
+- To do: have someone who knows the procedures review the 9 skills; decide on the used-car checker,
+  HMO navigator, drug database and Super-Pharm stock (not built).
+
+## 2026-12-01 — Skills: guided step-by-step procedures (#8, #9, #10)
+
+- `main` now has everything (memory, terminal chat, shorter answers); #5 closed.
+- New `functions/src/skills/`: `skills.ts` (format, progress logic, prompt), `tools.ts` (`open_skill`,
+  `update_skill`), `catalog.ts` (the skills, written as instructions to Alia).
+- How it works: every message carries only the list of skills (one line each) and this user's ongoing
+  ones ("school_registration: step 2 of 5, for Noa…"). Alia calls `open_skill` to load the steps, guides
+  one step at a time, and calls `update_skill` to save the step and a short note, or `done`.
+  Progress lives on the profile (`skills`), max 5 ongoing, hidden after 90 days untouched, cleared by
+  "forget everything".
+- First skills: `school_registration`, `parking_fine` (pay or contest, with the official link and a
+  Hebrew request draft), `bank_account`, `arnona_discount`, `restaurant_booking` (Tabit / Ontopo link).
+  No amounts or deadlines are written in the skills: Alia checks them on the official site each time.
+- Terminal chat: new `/skills` command. 16 unit tests pass.
+- Checked in the terminal chat (fr + us): right skill opened, "Étape 1/5", progress and note saved, two
+  procedures in parallel (school + fine), fine deadlines quoted from tel-aviv.gov.il.
+- Prompt: Alia can't read photos, documents or voice messages yet, so she asks users to type.
+- Seen: the first message of a skill takes 30–35 s (web search for the city's page); later steps ~20 s.
+  Memory also saves a "task" line that repeats the skill's note: harmless, could be merged later.
+
 ## 2026-11-29 — Shorter, faster answers, no false promises (#6, #7)
 
 - New rules in `src/mcp/prompts.ts`: answer first, 3–6 short lines (~600 chars), next 1–3 steps then

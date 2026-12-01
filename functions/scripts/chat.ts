@@ -8,6 +8,8 @@
  * Commands:  /user <name>  switch to (or create) another test user
  *            /users        list test users
  *            /memory       what Alia remembers about the current user
+ *            /skills       guided procedures in progress for the current user
+ *            /reminders    reminders waiting for the current user (they pop up here when due)
  *            /lang fr|us|ru  answer language for the current user
  *            /reset        delete the current user's memories and conversation
  *            /help, /quit
@@ -28,6 +30,9 @@ for (const line of fs.readFileSync(path.join(__dirname, '..', '.env'), 'utf8').s
 import { answerTurn, LANGS } from '../src/chat/turn';
 import { fileStore } from '../src/memory/file-store';
 import { userId } from '../src/memory/store';
+import { SKILLS } from '../src/skills/catalog';
+import { deliverDue } from '../src/reminders/deliver';
+import { formatDue } from '../src/reminders/reminders';
 import { Language } from '../src/models/User';
 
 const DATA_FILE = path.join(__dirname, '..', '.local-chat.json');
@@ -84,6 +89,21 @@ async function command(line: string): Promise<boolean> {
     case 'memory':
       await showMemory();
       break;
+    case 'skills': {
+      const progress = (await store.getProfile(userId(phoneFor(current))))?.skills || [];
+      if (!progress.length) realLog(dim('  (no procedure in progress)'));
+      for (const p of progress) {
+        const s = SKILLS.find((x) => x.id === p.id);
+        realLog(dim(`  ${s?.title || p.id}: step ${p.step} of ${s?.steps.length ?? '?'}${p.note ? ` (${p.note})` : ''}`));
+      }
+      break;
+    }
+    case 'reminders': {
+      const list = await store.listReminders(userId(phoneFor(current)));
+      if (!list.length) realLog(dim('  (no reminder waiting)'));
+      for (const r of list) realLog(dim(`  [${r.id}] ${formatDue(r.dueAt)}: ${r.text}`));
+      break;
+    }
     case 'lang': {
       const lang = LANGS[(arg || '').toLowerCase()];
       if (!lang) realLog(dim('  use /lang fr, /lang us or /lang ru'));
@@ -101,7 +121,7 @@ async function command(line: string): Promise<boolean> {
       break;
     }
     default:
-      realLog(dim('  /user <name>  /users  /memory  /lang fr|us|ru  /reset  /quit'));
+      realLog(dim('  /user <name>  /users  /memory  /skills  /reminders  /lang fr|us|ru  /reset  /quit'));
   }
   return true;
 }
@@ -119,6 +139,20 @@ async function main() {
     rl.prompt();
   };
   prompt();
+
+  // Due reminders pop up in the chat, as they would arrive on WhatsApp. Checked every 5 seconds;
+  // on the real bot a scheduler does it every 5 minutes.
+  const timer = setInterval(() => {
+    deliverDue(
+      store,
+      async ({ message, profile }) => {
+        realLog(`\n${cyan('Alia ›')} ${message}${profile.name && profile.name !== current ? dim(`  (to ${profile.name})`) : ''}\n`);
+        prompt();
+      },
+      { outsideWindow: true },
+    ).catch(() => undefined);
+  }, 5000);
+  rl.on('close', () => clearInterval(timer));
 
   // Lines are read one at a time; anything typed while Alia is thinking waits its turn.
   for await (const raw of rl) {

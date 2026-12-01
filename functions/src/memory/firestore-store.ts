@@ -5,12 +5,16 @@
 import * as admin from 'firebase-admin';
 import { Memory, MemoryChanges } from './memory';
 import { Profile, UserStore } from './store';
+import { Reminder } from '../reminders/reminders';
 
 export function firestoreStore(): UserStore {
   if (!admin.apps.length) admin.initializeApp();
   const db = admin.firestore();
   const userDoc = (id: string) => db.collection('users').doc(id);
   const memoriesCol = (id: string) => userDoc(id).collection('memories');
+  // Waiting reminders of all users in one collection, so the scheduler finds the due ones with one query.
+  const remindersCol = db.collection('reminders');
+  const toReminder = (d: FirebaseFirestore.DocumentSnapshot) => ({ ...(d.data() as Omit<Reminder, 'id'>), id: d.id });
 
   const listMemories = async (id: string): Promise<Memory[]> => {
     const snap = await memoriesCol(id).orderBy('createdAt').get();
@@ -58,9 +62,49 @@ export function firestoreStore(): UserStore {
       const snap = await memoriesCol(id).get();
       const batch = db.batch();
       snap.docs.forEach((d) => batch.delete(d.ref));
-      batch.set(userDoc(id), { history: [] }, { merge: true });
+      batch.set(userDoc(id), { history: [], skills: [] }, { merge: true });
+      (await remindersCol.where('userId', '==', id).get()).docs.forEach((d) => batch.delete(d.ref));
       await batch.commit();
       return snap.size;
+    },
+
+    async addReminder(id, { text, dueAt }) {
+      const data = { userId: id, text, dueAt, createdAt: Date.now() };
+      const ref = await remindersCol.add(data);
+      return { ...data, id: ref.id };
+    },
+
+    async listReminders(id) {
+      const snap = await remindersCol.where('userId', '==', id).get();
+      return snap.docs.map(toReminder).sort((a, b) => a.dueAt - b.dueAt);
+    },
+
+    async cancelReminder(id, reminderId) {
+      if (!reminderId) return false;
+      const ref = remindersCol.doc(reminderId);
+      const snap = await ref.get();
+      if (!snap.exists || snap.data()?.userId !== id) return false;
+      await ref.delete();
+      return true;
+    },
+
+    async dueReminders(now, limit = 50) {
+      const snap = await remindersCol.where('dueAt', '<=', now).orderBy('dueAt').limit(limit).get();
+      return snap.docs.map(toReminder);
+    },
+
+    async claimReminder(reminderId) {
+      const ref = remindersCol.doc(reminderId);
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return null;
+        tx.delete(ref);
+        return toReminder(snap);
+      });
+    },
+
+    async restoreReminder({ id, ...data }) {
+      await remindersCol.doc(id).set(data);
     },
   };
 }

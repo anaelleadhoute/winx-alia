@@ -21,6 +21,8 @@ import * as admin from 'firebase-admin';
 import { Language } from './models/User';
 import { answerTurn, LANGS } from './chat/turn';
 import { firestoreStore } from './memory/firestore-store';
+import { userId } from './memory/store';
+import { deliverDue, Delivery } from './reminders/deliver';
 
 const store = firestoreStore();
 
@@ -70,6 +72,33 @@ function isAllowed(phone: string): boolean {
   // If no allow-list is set, answer no one (safe default).
   return allowed.length > 0 && allowed.includes(onlyDigits(phone));
 }
+
+// Name of the approved Meta template for reminders sent more than 24 hours after the user's
+// last message (one body variable: the reminder text). Until it is set, those reminders wait
+// and go out when the user next writes.
+const REMINDER_TEMPLATE = process.env.LEAN_REMINDER_TEMPLATE || '';
+const TEMPLATE_LANG: Record<string, string> = { fr: 'fr', us: 'en_US', ru: 'ru' };
+
+async function sendReminder({ reminder, profile, message, insideWindow }: Delivery) {
+  if (!profile.waPhoneNumberId) throw new Error('no WhatsApp number on the profile');
+  if (insideWindow) return sendWhatsApp(profile.waPhoneNumberId, profile.phone, message);
+  await axios.post(
+    `https://graph.facebook.com/v21.0/${profile.waPhoneNumberId}/messages`,
+    {
+      messaging_product: 'whatsapp',
+      to: profile.phone,
+      type: 'template',
+      template: {
+        name: REMINDER_TEMPLATE,
+        language: { code: TEMPLATE_LANG[profile.language] || 'en_US' },
+        components: [{ type: 'body', parameters: [{ type: 'text', text: reminder.text }] }],
+      },
+    },
+    { headers: { Authorization: `Bearer ${WHATSAPP_TOKEN}` } },
+  );
+}
+
+const sendDueReminders = () => deliverDue(store, sendReminder, { outsideWindow: !!REMINDER_TEMPLATE });
 
 async function sendWhatsApp(phoneNumberId: string, to: string, body: string) {
   try {
@@ -176,6 +205,14 @@ app.post('/webhook', async (req: Request, res: Response) => {
     if (changes) {
       console.log(`[lean] memory: +${changes.add.length} ~${changes.update.length} -${changes.remove.length}`);
     }
+    // Remember which number they wrote to, and send any reminder that was waiting for them to write.
+    try {
+      await store.setProfile(userId(from), { waPhoneNumberId: phoneNumberId });
+      const r = await sendDueReminders();
+      if (r.sent || r.failed || r.dropped) console.log(`[lean] reminders: ${JSON.stringify(r)}`);
+    } catch (err: any) {
+      console.error('[lean] reminders after reply failed:', err?.message || err);
+    }
     return res.status(200).send('ok');
   } catch (e) {
     // Message only: the full axios error includes the request headers, so the WhatsApp token.
@@ -189,3 +226,13 @@ export const leanbot = functions
   // so slow replies + Meta retries don't starve the single instance and get aborted.
   .runWith({ timeoutSeconds: 120, memory: '512MB', minInstances: 1, maxInstances: 5 })
   .https.onRequest(app);
+
+/** Every 5 minutes: send the reminders that are due. */
+export const leanReminders = functions
+  .runWith({ timeoutSeconds: 120, memory: '256MB' })
+  .pubsub.schedule('every 5 minutes')
+  .onRun(async () => {
+    const r = await sendDueReminders();
+    if (r.sent || r.failed || r.dropped || r.waiting) console.log(`[lean] reminders: ${JSON.stringify(r)}`);
+    return null;
+  });

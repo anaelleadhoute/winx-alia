@@ -7,6 +7,8 @@
 import { Language } from '../models/User';
 import { Message } from '../models/gpt';
 import { Memory, MemoryChanges } from './memory';
+import { SkillProgress } from '../skills/skills';
+import { Reminder } from '../reminders/reminders';
 
 /** Messages sent back to the AI as conversation history (user + assistant turns). */
 export const HISTORY_MAX = 12;
@@ -20,6 +22,10 @@ export interface Profile {
   createdAt: number;
   lastUserMessageAt: number;
   history: Message[];
+  /** Guided procedures in progress (see skills/skills.ts). */
+  skills?: SkillProgress[];
+  /** The WhatsApp number (its Meta id) this user last wrote to: reminders are sent from it. */
+  waPhoneNumberId?: string;
 }
 
 export interface UserStore {
@@ -31,8 +37,20 @@ export interface UserStore {
   applyMemoryChanges(id: string, changes: MemoryChanges): Promise<void>;
   /** Deletes the given memories; returns how many existed. */
   deleteMemories(id: string, ids: string[]): Promise<number>;
-  /** "Delete everything": all memories and the conversation history. The profile itself stays. */
+  /** "Delete everything": all memories, the conversation history, ongoing procedures and waiting reminders. The profile itself stays. */
   deleteAllMemories(id: string): Promise<number>;
+
+  // Reminders (see reminders/). Waiting ones only: a sent or cancelled reminder is removed.
+  addReminder(id: string, reminder: { text: string; dueAt: number }): Promise<Reminder>;
+  /** This user's waiting reminders, soonest first. */
+  listReminders(id: string): Promise<Reminder[]>;
+  cancelReminder(id: string, reminderId: string): Promise<boolean>;
+  /** Every user's reminders due at or before `now`, soonest first. Used by the scheduler only. */
+  dueReminders(now: number, limit?: number): Promise<Reminder[]>;
+  /** Removes a reminder from the waiting list and returns it; null if another run already took it. */
+  claimReminder(reminderId: string): Promise<Reminder | null>;
+  /** Puts a claimed reminder back after a failed send. */
+  restoreReminder(reminder: Reminder): Promise<void>;
 }
 
 export function userId(phone: string): string {

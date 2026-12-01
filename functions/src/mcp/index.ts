@@ -9,6 +9,7 @@ import { TransportationTool } from './tools/transportation/transportation.tool';
 import { ExchangeRatesTool } from './tools/exchange-rates/exchange-rates.tool';
 import { HebcalTool } from './tools/hebcal/hebcal.tool';
 import { SupermarketTool } from './tools/supermarket/supermarket.tool';
+import { RestaurantsTool } from './tools/restaurants/restaurants.tool';
 import { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 /**
@@ -42,6 +43,7 @@ export class McpServer {
       ExchangeRatesTool,
       HebcalTool,
       SupermarketTool,
+      RestaurantsTool,
     ];
 
     tools.forEach((t) => this.tools.push(new t(this.language).getTool()));

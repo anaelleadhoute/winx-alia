@@ -193,4 +193,4 @@ exports.app = functions
   .https.onRequest(app);
 
 // Lean test bot (deployed only to alia-test; see lean.ts)
-export { leanbot } from './lean';
+export { leanbot, leanReminders } from './lean';

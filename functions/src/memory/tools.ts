@@ -34,7 +34,7 @@ export function memoryTools(store: UserStore, userId: string, state: MemoryToolS
     {
       name: 'forget_all_memories',
       description:
-        'Delete everything you remember about this user and the conversation history. Only call it after the user has explicitly confirmed, in this conversation, that they want everything deleted.',
+        'Delete everything you remember about this user, the conversation history, their ongoing procedures and their waiting reminders. Only call it after the user has explicitly confirmed, in this conversation, that they want everything deleted.',
       inputSchema: {
         type: 'object',
         properties: { confirmed: { type: 'boolean', description: 'true only if the user confirmed' } },

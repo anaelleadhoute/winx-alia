@@ -8,6 +8,11 @@ import { Language } from '../models/User';
 import { hasChanges, Memory, MemoryChanges, memoryIntro, memoryPrompt } from '../memory/memory';
 import { learnFrom } from '../memory/learn';
 import { memoryTools, MemoryToolState } from '../memory/tools';
+import { skillsPrompt } from '../skills/skills';
+import { skillTools } from '../skills/tools';
+import { SKILLS } from '../skills/catalog';
+import { Reminder, remindersPrompt } from '../reminders/reminders';
+import { reminderTools } from '../reminders/tools';
 import { getOrCreateProfile, Profile, recentHistory, saveTurn, userId, UserStore } from '../memory/store';
 
 export const LANGS: Record<string, Language> = {
@@ -52,11 +57,13 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
   let profile: Profile | null = null;
   let isNew = false;
   let memories: Memory[] = [];
+  let reminders: Reminder[] = [];
   try {
     const r = await getOrCreateProfile(store, id, phone.replace(/\D/g, ''), parsed.language || defaultLanguage, name);
     profile = r.profile;
     isNew = r.isNew;
     memories = await store.listMemories(id);
+    reminders = await store.listReminders(id);
   } catch (err: any) {
     console.error('[turn] profile/memory load failed, answering without memory:', err?.message || err);
   }
@@ -71,7 +78,14 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
       language,
       recentHistory(profile?.history),
       profile
-        ? { extraInstructions: memoryPrompt(memories), extraTools: memoryTools(store, id, toolState) }
+        ? {
+            extraInstructions: [memoryPrompt(memories), skillsPrompt(SKILLS, profile.skills), remindersPrompt(reminders)].join('\n\n'),
+            extraTools: [
+              ...memoryTools(store, id, toolState),
+              ...skillTools(store, id, SKILLS),
+              ...reminderTools(store, id, language),
+            ],
+          }
         : {},
     );
     answered = true;

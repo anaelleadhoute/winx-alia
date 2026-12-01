@@ -6,15 +6,18 @@
 import * as fs from 'fs';
 import { Memory } from './memory';
 import { Profile, UserStore } from './store';
+import { Reminder } from '../reminders/reminders';
 
 interface Data {
   nextId: number;
   users: Record<string, { profile?: Profile; memories: Memory[] }>;
+  reminders?: Reminder[];
 }
 
 export function fileStore(path?: string): UserStore {
   let data: Data = { nextId: 1, users: {} };
   if (path && fs.existsSync(path)) data = JSON.parse(fs.readFileSync(path, 'utf8'));
+  const reminders = () => (data.reminders ??= []);
   const save = () => {
     if (path) fs.writeFileSync(path, JSON.stringify(data, null, 2));
   };
@@ -60,9 +63,48 @@ export function fileStore(path?: string): UserStore {
       const u = user(id);
       const n = u.memories.length;
       u.memories = [];
-      if (u.profile) u.profile.history = [];
+      if (u.profile) {
+        u.profile.history = [];
+        u.profile.skills = [];
+      }
+      data.reminders = reminders().filter((r) => r.userId !== id);
       save();
       return n;
+    },
+
+    async addReminder(id, { text, dueAt }) {
+      const r: Reminder = { id: `r${data.nextId++}`, userId: id, text, dueAt, createdAt: Date.now() };
+      reminders().push(r);
+      save();
+      return r;
+    },
+
+    async listReminders(id) {
+      return reminders().filter((r) => r.userId === id).sort((a, b) => a.dueAt - b.dueAt);
+    },
+
+    async cancelReminder(id, reminderId) {
+      const before = reminders().length;
+      data.reminders = reminders().filter((r) => !(r.userId === id && r.id === reminderId));
+      save();
+      return reminders().length < before;
+    },
+
+    async dueReminders(now, limit = 50) {
+      return reminders().filter((r) => r.dueAt <= now).sort((a, b) => a.dueAt - b.dueAt).slice(0, limit);
+    },
+
+    async claimReminder(reminderId) {
+      const r = reminders().find((x) => x.id === reminderId);
+      if (!r) return null;
+      data.reminders = reminders().filter((x) => x.id !== reminderId);
+      save();
+      return r;
+    },
+
+    async restoreReminder(reminder) {
+      reminders().push(reminder);
+      save();
     },
   };
 }
