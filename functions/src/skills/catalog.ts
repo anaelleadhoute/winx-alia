@@ -55,12 +55,12 @@ export const SKILLS: Skill[] = [
       {
         title: 'Read the fine',
         guide:
-          'Ask them to type who issued it (the name of a city, or Israel Police), the date printed on it and the offence written on it. That is all you need: no photo, no fine number. Explain in one line what the offence written on it means if they ask. Never ask them to send their ID number or card details.',
+          'Ask for a photo of the fine, or for them to type who issued it (the name of a city, or Israel Police), the date printed on it and the offence written on it. Explain in one line what the offence written on it means if they ask. Never ask them to send their ID number or card details.',
       },
       {
         title: 'Pay or contest',
         guide:
-          "Search the issuer's official site for the current deadlines to pay, to ask for cancellation, and to ask for a court hearing, and state them with the source. Then help them choose: contest only if there is a real ground (wrong car or plate, valid parking payment or permit, missing or unclear sign, medical emergency) and say what proof helps (photos, the payment receipt from the parking app). They attach the proof to the request themselves: do not ask them to send it to you, you only need the facts typed.",
+          "Search the issuer's official site for the current deadlines to pay, to ask for cancellation, and to ask for a court hearing, and state them with the source. Then help them choose: contest only if there is a real ground (wrong car or plate, valid parking payment or permit, missing or unclear sign, medical emergency) and say what proof helps (photos, the payment receipt from the parking app). They attach the proof to the request themselves; they can send it to you first if they want you to check what it shows.",
       },
       {
         title: 'Do it',

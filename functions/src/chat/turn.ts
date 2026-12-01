@@ -13,6 +13,7 @@ import { skillTools } from '../skills/tools';
 import { SKILLS } from '../skills/catalog';
 import { Reminder, remindersPrompt } from '../reminders/reminders';
 import { reminderTools } from '../reminders/tools';
+import { Attachment, historyText, refusal, transcribe } from './attachments';
 import { getOrCreateProfile, Profile, recentHistory, saveTurn, userId, UserStore } from '../memory/store';
 
 export const LANGS: Record<string, Language> = {
@@ -34,6 +35,8 @@ export interface TurnInput {
   text: string;
   name?: string;
   defaultLanguage: Language;
+  /** Photos, PDFs or a voice note sent with (or instead of) the text. */
+  attachments?: Attachment[];
 }
 
 export interface Turn {
@@ -41,6 +44,8 @@ export interface Turn {
   reply: string;
   language: Language;
   isNew: boolean;
+  /** What Alia understood from a voice note, when one was sent. */
+  heard?: string;
   /**
    * Saves the exchange and learns from it. Call after sending the reply (the user isn't
    * waiting any more). Never throws; resolves to the memory changes made, if any.
@@ -48,10 +53,41 @@ export interface Turn {
   finish(): Promise<MemoryChanges | null>;
 }
 
-export async function answerTurn({ store, phone, text: raw, name, defaultLanguage }: TurnInput): Promise<Turn> {
+const SORRY: Record<string, Record<Language, string>> = {
+  too_big: {
+    [Language.FRENCH]: 'Ce fichier est trop lourd pour moi. Pouvez-vous envoyer une photo plus légère, ou seulement la page importante ?',
+    [Language.US]: 'That file is too big for me. Can you send a lighter photo, or only the page that matters?',
+    [Language.RUSSIAN]: 'Этот файл слишком большой. Пришлите, пожалуйста, фото поменьше или только нужную страницу.',
+  },
+  voice: {
+    [Language.FRENCH]: "Je n'ai pas réussi à comprendre ce message vocal. Pouvez-vous le renvoyer ou l'écrire ?",
+    [Language.US]: "I couldn't make out that voice note. Can you send it again or type it?",
+    [Language.RUSSIAN]: 'Не удалось разобрать голосовое сообщение. Отправьте его ещё раз или напишите текстом.',
+  },
+};
+
+export async function answerTurn({ store, phone, text: raw, name, defaultLanguage, attachments = [] }: TurnInput): Promise<Turn> {
   const parsed = parseLanguage(raw);
-  const text = parsed.text;
   const id = userId(phone);
+
+  // A voice note becomes the message text; photos and PDFs go to the model with it.
+  const voice = attachments.find((a) => a.kind === 'audio');
+  const files = attachments.filter((a) => a.kind !== 'audio');
+  const problem = attachments.map(refusal).find(Boolean) ? 'too_big' : undefined;
+  let heard: string | undefined;
+  let voiceFailed = false;
+  if (voice && !problem) {
+    try {
+      heard = await transcribe(voice);
+    } catch (err: any) {
+      console.error('[turn] transcription failed:', err?.message || err);
+    }
+    voiceFailed = !heard;
+  }
+  const said = [parsed.text.trim(), heard].filter(Boolean).join('\n');
+  // What the model reads as the message, and what is kept in the history instead of the files.
+  const text = said || (files.length ? '(The user sent this with no message.)' : '');
+  const kept = historyText(said, files);
 
   // If storage fails, answer anyway without memory: a reply without memory beats no reply.
   let profile: Profile | null = null;
@@ -69,6 +105,15 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
   }
   const language = parsed.language || profile?.language || defaultLanguage;
 
+  if (problem || voiceFailed) {
+    return {
+      reply: SORRY[problem ? 'too_big' : 'voice'][language] || SORRY[problem ? 'too_big' : 'voice'][Language.US],
+      language,
+      isNew,
+      finish: async () => null,
+    };
+  }
+
   const toolState: MemoryToolState = { forgot: false, clearedAll: false };
   let answer: string;
   let answered = false;
@@ -85,8 +130,9 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
               ...skillTools(store, id, SKILLS),
               ...reminderTools(store, id, language),
             ],
+            attachments: files,
           }
-        : {},
+        : { attachments: files },
     );
     answered = true;
   } catch (err: any) {
@@ -104,12 +150,12 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
         store,
         id,
         toolState.clearedAll ? { ...profile, history: [] } : profile,
-        text,
+        kept,
         answer,
         { language, ...(name ? { name } : {}) },
       );
       if (toolState.forgot) return null;
-      const changes = await learnFrom(memories, text, answer);
+      const changes = await learnFrom(memories, kept, answer);
       if (!hasChanges(changes)) return null;
       await store.applyMemoryChanges(id, changes);
       return changes;
@@ -123,6 +169,7 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
     reply: isNew && answered ? `${answer}\n\n${memoryIntro(language)}` : answer,
     language,
     isNew,
+    heard,
     finish,
   };
 }

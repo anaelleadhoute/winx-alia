@@ -5,6 +5,26 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-12-01 — Photos, PDFs and voice notes (#25)
+
+- New `functions/src/chat/attachments.ts`. A photo (jpg, png, webp, gif) or a PDF is handed to GPT-5
+  with the message; a voice note is transcribed first (`gpt-4o-mini-transcribe`) and then handled like
+  typed text. Limits: 6 MB photo, 10 MB PDF, 16 MB audio; over that Alia asks for a lighter file.
+- Nothing is stored: the file goes to OpenAI for that one answer. The conversation history keeps a
+  marker (`[photo] …`) and Alia's answer; the transcript of a voice note is kept as the user's message.
+- Alia's instructions for documents: what it is and who from, amount, deadline, what to do; explain
+  Hebrew documents in the user's language; never guess an unreadable amount or date; don't repeat ID,
+  card or account numbers; offer a reminder for a deadline. The fine skill accepts a photo again.
+- Terminal chat: `/photo <file> [message]` (photos and PDFs; a dragged file path works) and
+  `/voice <file>`; it shows what was heard.
+- WhatsApp bot (`lean.ts`): image, document and audio messages are downloaded from Meta and passed on.
+  **Written but not tried**: needs the new WhatsApp token (#1).
+- 32 unit tests pass. Checked live with a made-up Hebrew arnona bill: as a photo (39 s) and as a PDF
+  (18 s) Alia read the city, 1,240 ₪, due 15/12/2026, saw that no discount is registered and offered
+  the olim discount and a reminder. A French voice note asking for a reminder and a conversion did both.
+- Not built: Alia answering with a voice note, HEIC photos, Word or Excel files, several photos in one
+  message on WhatsApp (each arrives as its own message). Real, badly lit phone photos are not tested.
+
 ## 2026-12-01 — Reminders (#23)
 
 - New `functions/src/reminders/`: `reminders.ts` (limits, Israel-time conversion with summer/winter

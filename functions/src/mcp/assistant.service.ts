@@ -9,6 +9,7 @@ import { Language } from '../models/User';
 import { Message } from '../models/gpt';
 import { getAssistantPrompt } from './prompts';
 import { cleanAnswer } from '../chat/clean';
+import { Attachment, contentParts } from '../chat/attachments';
 
 export class AssistantService {
   private mcpServer: McpServer;
@@ -42,6 +43,8 @@ export class AssistantService {
       extraInstructions?: string;
       /** Tools for this request only, e.g. the user's memory tools. */
       extraTools?: McpTool[];
+      /** Photos and PDFs sent with this message; the model sees them next to the text. */
+      attachments?: Attachment[];
       /** Called for each tool Alia runs (used by the measurement script). */
       onTool?: (name: string, args: string) => void;
     } = {},
@@ -57,7 +60,10 @@ export class AssistantService {
     let input: ResponseInput = [
       { role: 'system', content: system },
       ...history.map(({ role, content }) => ({ role, content })),
-      { role: 'user', content: userText },
+      {
+        role: 'user',
+        content: options.attachments?.length ? contentParts(userText, options.attachments) : userText,
+      },
     ];
 
     let currentStep = 0;

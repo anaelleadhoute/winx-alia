@@ -5,7 +5,9 @@
  *
  * Run from functions/:  npm run chat            (or: npm run chat -- fr)
  *
- * Commands:  /user <name>  switch to (or create) another test user
+ * Commands:  /photo <file> [message]  send a photo or a PDF (drag the file into the window)
+ *            /voice <file>  send a voice note
+ *            /user <name>  switch to (or create) another test user
  *            /users        list test users
  *            /memory       what Alia remembers about the current user
  *            /skills       guided procedures in progress for the current user
@@ -32,6 +34,8 @@ import { fileStore } from '../src/memory/file-store';
 import { userId } from '../src/memory/store';
 import { SKILLS } from '../src/skills/catalog';
 import { deliverDue } from '../src/reminders/deliver';
+import { Attachment, kindOf, splitPath } from '../src/chat/attachments';
+import * as os from 'os';
 import { formatDue } from '../src/reminders/reminders';
 import { Language } from '../src/models/User';
 
@@ -121,7 +125,7 @@ async function command(line: string): Promise<boolean> {
       break;
     }
     default:
-      realLog(dim('  /user <name>  /users  /memory  /skills  /reminders  /lang fr|us|ru  /reset  /quit'));
+      realLog(dim('  /photo <file> [message]  /voice <file>  /user <name>  /users  /memory  /skills  /reminders  /lang fr|us|ru  /reset  /quit'));
   }
   return true;
 }
@@ -161,14 +165,30 @@ async function main() {
       prompt();
       continue;
     }
-    if (line.startsWith('/')) {
+    // /photo <file> [message], /voice <file>: send a photo, a PDF or a voice note, as on WhatsApp.
+    let text = line;
+    let attachments: Attachment[] = [];
+    const attach = /^\/(photo|file|pdf|voice)\s+(.+)$/i.exec(line);
+    if (attach) {
+      const { path: typed, rest } = splitPath(attach[2]);
+      const file = typed.startsWith('~') ? path.join(os.homedir(), typed.slice(1)) : path.resolve(typed);
+      const kind = kindOf(undefined, file);
+      if (!fs.existsSync(file) || !kind) {
+        realLog(dim(!kind ? '  I can take photos (jpg, png, webp), PDFs and voice notes (ogg, mp3, m4a, wav).' : `  no file at ${file}`));
+        prompt();
+        continue;
+      }
+      attachments = [{ ...kind, data: fs.readFileSync(file), filename: path.basename(file) }];
+      text = rest;
+    } else if (line.startsWith('/')) {
       if (!(await command(line))) break;
       prompt();
       continue;
     }
     const started = Date.now();
     realLog(dim('  …'));
-    const turn = await answerTurn({ store, phone: phoneFor(current), text: line, name: current, defaultLanguage });
+    const turn = await answerTurn({ store, phone: phoneFor(current), text, name: current, defaultLanguage, attachments });
+    if (turn.heard) realLog(dim(`  🎤 heard: ${turn.heard}`));
     realLog(`\n${cyan('Alia ›')} ${turn.reply}\n${dim(`  (${((Date.now() - started) / 1000).toFixed(1)}s)`)}`);
     const changes = await turn.finish();
     if (changes) {

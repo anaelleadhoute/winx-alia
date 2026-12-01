@@ -23,6 +23,7 @@ import { answerTurn, LANGS } from './chat/turn';
 import { firestoreStore } from './memory/firestore-store';
 import { userId } from './memory/store';
 import { deliverDue, Delivery } from './reminders/deliver';
+import { Attachment, kindOf, MAX_BYTES } from './chat/attachments';
 
 const store = firestoreStore();
 
@@ -99,6 +100,19 @@ async function sendReminder({ reminder, profile, message, insideWindow }: Delive
 }
 
 const sendDueReminders = () => deliverDue(store, sendReminder, { outsideWindow: !!REMINDER_TEMPLATE });
+
+/**
+ * Downloads a file the user sent. Meta gives a short-lived link for the media id; both calls
+ * need the token. A file over the limit comes back as one extra byte, so the reply logic
+ * answers "too big" instead of this throwing.
+ */
+async function downloadMedia(mediaId: string, maxBytes: number): Promise<Buffer> {
+  const headers = { Authorization: `Bearer ${WHATSAPP_TOKEN}` };
+  const meta = await axios.get(`https://graph.facebook.com/v21.0/${mediaId}`, { headers, timeout: 10000 });
+  if (meta.data?.file_size > maxBytes) return Buffer.alloc(maxBytes + 1);
+  const file = await axios.get(meta.data.url, { headers, responseType: 'arraybuffer', timeout: 20000, maxContentLength: maxBytes + 1 });
+  return Buffer.from(file.data);
+}
 
 async function sendWhatsApp(phoneNumberId: string, to: string, body: string) {
   try {
@@ -187,13 +201,25 @@ app.post('/webhook', async (req: Request, res: Response) => {
       return res.status(200).send('ok');
     }
 
-    if (message.type !== 'text' || !message.text?.body) {
-      await sendWhatsApp(phoneNumberId, from, 'Send me a text message to test the tools 🙂');
+    // Text, or a photo, a PDF or a voice note (with its caption as the text).
+    const media = message.image || message.document || message.audio;
+    const text: string = message.text?.body || media?.caption || '';
+    const attachments: Attachment[] = [];
+    if (media?.id) {
+      const kind = kindOf(media.mime_type, media.filename);
+      if (!kind) {
+        await sendWhatsApp(phoneNumberId, from, 'I can read photos, PDFs and voice notes. Can you send it as one of those, or type it?');
+        return res.status(200).send('ok');
+      }
+      attachments.push({ ...kind, data: await downloadMedia(media.id, MAX_BYTES[kind.kind]), filename: media.filename });
+    }
+    if (!text && !attachments.length) {
+      await sendWhatsApp(phoneNumberId, from, 'Send me a message, a photo, a PDF or a voice note 🙂');
       return res.status(200).send('ok');
     }
 
     const name: string | undefined = value?.contacts?.[0]?.profile?.name;
-    const turn = await answerTurn({ store, phone: from, text: message.text.body, name, defaultLanguage: DEFAULT_LANG });
+    const turn = await answerTurn({ store, phone: from, text, name, defaultLanguage: DEFAULT_LANG, attachments });
     console.log(`[lean] (${turn.language}) answered${turn.isNew ? ' a new user' : ''}`);
 
     await sendWhatsApp(phoneNumberId, from, turn.reply);
