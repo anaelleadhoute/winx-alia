@@ -8,18 +8,28 @@ Every change goes through a branch and a pull request, and Anaelle approves it b
 
 GitHub does not enforce this on our plan, so it is an agreement: please don't push to `main` directly.
 
+## Tickets live in Jira
+
+Tickets are in the Jira project **Winx-Alia (WA)**: https://anaelle26.atlassian.net/jira/software/projects/WA/boards
+Each ticket has a key like `WA-31`, and belongs to one of five epics (the phases): WA-1 Unblock, WA-2 Skills,
+WA-3 Payments, WA-4 Reminders & files, WA-5 Go live. Don't open GitHub issues: the old ones were moved to Jira and closed.
+
+Move your ticket across the board as you go: **À faire** → **En cours** → **Terminé**.
+
 ## One ticket = one branch
 
-1. Pick a ticket in [Issues](https://github.com/anaelleadhoute/winx-alia/issues) and assign it to yourself, so the other person knows.
+1. Pick a ticket on the Jira board, assign it to yourself and move it to **En cours**, so the other person knows.
 2. Start from the latest `main`:
 
    ```bash
    git checkout main
    git pull
-   git checkout -b ruben/34-translate-tools
+   git checkout -b ruben/WA-31-translate-tools
    ```
 
-   Name the branch `<your name>/<ticket number>-<a few words>`.
+   Name the branch `<your name>/<Jira key>-<a few words>`, and start each commit message with the key
+   (`WA-31: translate the banking tool`). Once Jira is linked to GitHub, the branch, commits and pull
+   request then show up on the Jira ticket.
 3. Work, commit often with clear messages.
 4. Before opening the pull request, bring in what changed on `main` meanwhile:
 
@@ -27,7 +37,8 @@ GitHub does not enforce this on our plan, so it is an agreement: please don't pu
    git pull origin main
    ```
 
-5. Push and open a pull request. Put `Closes #34` in its description: the ticket closes when the pull request is merged.
+5. Push and open a pull request with the Jira key in its title (`WA-31: translate the 5 tool descriptions`).
+   When it is merged, move the Jira ticket to **Terminé**.
 
 Keep pull requests small: one ticket, merged within a few days. A branch that lives for weeks almost always ends in conflicts.
 
@@ -35,7 +46,7 @@ Keep pull requests small: one ticket, merged within a few days. A branch that li
 
 A conflict happens when two people change the same lines of the same file. To keep them rare:
 
-- Don't work on the same files at the same time. If your ticket touches one of these, say so in the ticket before you start:
+- Don't work on the same files at the same time. If your ticket touches one of these, say so in a comment on the Jira ticket before you start:
 
   | File | What it is |
   |---|---|
@@ -79,8 +90,8 @@ From `functions/`, `npm run chat` opens the terminal chat (see the top of `scrip
 
 ## Checklist for a pull request
 
-- [ ] Branch from the latest `main`, named after the ticket
-- [ ] `Closes #<ticket>` in the description
+- [ ] Branch from the latest `main`, named after the Jira ticket (`ruben/WA-31-…`)
+- [ ] The Jira key in the pull request title and the commit messages
 - [ ] Checks are green
 - [ ] Tests added for new behaviour
 - [ ] A short entry at the top of `WORKLOG.md`: what changed, what was checked, what is not done

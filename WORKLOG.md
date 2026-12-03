@@ -5,7 +5,7 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
-## 2026-12-03 — Working together: CONTRIBUTING.md and automatic tests (#31)
+## 2026-12-03 — Working together: Jira, CONTRIBUTING.md and automatic tests (WA-28)
 
 - Ruben (GitHub `Rubenadhoute`) now has write access to the repo. New tickets #29–#34.
 - `CONTRIBUTING.md`: nobody pushes to `main`; one ticket = one branch = one pull request, approved by
@@ -15,6 +15,10 @@ Newest entries at the top. Dates are absolute.
 - `.github/workflows/tests.yml`: on every push and pull request, install, type-check and run the unit
   tests (Node 22). No keys.
 - From now on Claude also works on branches and opens pull requests instead of pushing to `main`.
+- Tickets moved to Jira (anaelle26.atlassian.net, project **WA**): 5 epics for the phases (WA-1 to WA-5)
+  and the 26 open GitHub tickets as WA-6 to WA-31, with descriptions and labels (`needs-meta-access`,
+  `legal-business` without spaces). The GitHub tickets were closed with a link to their Jira key.
+  CONTRIBUTING.md now uses Jira keys in branch names, commits and pull request titles.
 
 ## 2026-12-01 — Photos, PDFs and voice notes (#25)
 
