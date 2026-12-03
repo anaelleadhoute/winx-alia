@@ -5,6 +5,21 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-12-03 — Working together: Jira, CONTRIBUTING.md and automatic tests (WA-28)
+
+- Ruben (GitHub `Rubenadhoute`) now has write access to the repo. New tickets #29–#34.
+- `CONTRIBUTING.md`: nobody pushes to `main`; one ticket = one branch = one pull request, approved by
+  Anaelle. GitHub can't enforce it on a private repo without a paid plan, so it is an agreement.
+  Lists the shared files that cause conflicts, how to run the tests and the chat, and what never to do
+  (commit keys, deploy without `--project`, touch the live project).
+- `.github/workflows/tests.yml`: on every push and pull request, install, type-check and run the unit
+  tests (Node 22). No keys.
+- From now on Claude also works on branches and opens pull requests instead of pushing to `main`.
+- Tickets moved to Jira (anaelle26.atlassian.net, project **WA**): 5 epics for the phases (WA-1 to WA-5)
+  and the 26 open GitHub tickets as WA-6 to WA-31, with descriptions and labels (`needs-meta-access`,
+  `legal-business` without spaces). The GitHub tickets were closed with a link to their Jira key.
+  CONTRIBUTING.md now uses Jira keys in branch names, commits and pull request titles.
+
 ## 2026-12-01 — Photos, PDFs and voice notes (#25)
 
 - New `functions/src/chat/attachments.ts`. A photo (jpg, png, webp, gif) or a PDF is handed to GPT-5
