@@ -13,6 +13,9 @@ import { skillTools } from '../skills/tools';
 import { SKILLS } from '../skills/catalog';
 import { Reminder, remindersPrompt } from '../reminders/reminders';
 import { reminderTools } from '../reminders/tools';
+import { deleteCard, NO_PAYMENT, paymentsPrompt, syncCard } from '../payments/payments';
+import { getCardProvider } from '../payments/stripe';
+import { paymentTools, PaymentToolState } from '../payments/tools';
 import { Attachment, historyText, refusal, transcribe } from './attachments';
 import { getOrCreateProfile, Profile, recentHistory, saveTurn, userId, UserStore } from '../memory/store';
 
@@ -115,6 +118,18 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
     };
   }
 
+  // Saved card: off without a Stripe test key. If Stripe doesn't answer, use what we already know.
+  const cards = getCardProvider();
+  const paymentState: PaymentToolState = {};
+  let payment = { ...NO_PAYMENT, ...profile?.payment, justSaved: false };
+  if (cards && profile) {
+    try {
+      payment = await syncCard(store, id, cards);
+    } catch (err: any) {
+      console.error('[turn] card check failed:', err?.message || err);
+    }
+  }
+
   const toolState: MemoryToolState = { forgot: false, clearedAll: false };
   let answer: string;
   let answered = false;
@@ -125,11 +140,17 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
       recentHistory(profile?.history),
       profile
         ? {
-            extraInstructions: [memoryPrompt(memories), skillsPrompt(SKILLS, profile.skills), remindersPrompt(reminders)].join('\n\n'),
+            extraInstructions: [
+              memoryPrompt(memories),
+              skillsPrompt(SKILLS, profile.skills),
+              remindersPrompt(reminders),
+              ...(cards ? [paymentsPrompt(payment)] : []),
+            ].join('\n\n'),
             extraTools: [
-              ...memoryTools(store, id, toolState),
+              ...memoryTools(store, id, toolState, cards ? () => deleteCard(store, id, cards) : undefined),
               ...skillTools(store, id, SKILLS),
               ...reminderTools(store, id, language),
+              ...(cards ? paymentTools(store, id, language, cards, paymentState) : []),
             ],
             attachments: files,
           }
@@ -168,7 +189,9 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
   };
 
   return {
-    reply: isNew && answered ? `${answer}\n\n${memoryIntro(language)}` : answer,
+    reply: [answer, answered && paymentState.link && `🔒 ${paymentState.link}`, isNew && answered && memoryIntro(language)]
+      .filter(Boolean)
+      .join('\n\n'),
     language,
     isNew,
     heard,

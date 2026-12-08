@@ -12,6 +12,7 @@
  *   WHATSAPP_VERIFY_TOKEN   - any string you choose; must match Meta's webhook config
  *   LEAN_TEST_PHONES        - comma-separated phone numbers allowed to use the bot
  *   LEAN_LANG               - default answer language: fr | us | ru (optional, default us)
+ *   STRIPE_SECRET_KEY       - Stripe TEST key for saved cards (optional; without it payments are off)
  */
 import * as functions from 'firebase-functions';
 import express, { Request, Response } from 'express';
@@ -24,6 +25,7 @@ import { firestoreStore } from './memory/firestore-store';
 import { userId } from './memory/store';
 import { deliverDue, Delivery } from './reminders/deliver';
 import { Attachment, kindOf, MAX_BYTES } from './chat/attachments';
+import { CARD_PAGE_DONE } from './payments/payments';
 
 const store = firestoreStore();
 
@@ -150,11 +152,18 @@ Messages may be sent to our AI provider (OpenAI) solely to produce that reply.</
 (for 24 hours) and short notes about you that you shared, such as your city or your children's school grade.
 It never keeps ID, passport, card or bank numbers. Ask "what do you remember about me?" to see these notes,
 "forget …" to remove one, or "delete everything" to erase them all.</p>
+<p>If you save a payment card, you type it on a page run by Stripe, our payment provider. We keep only its type,
+its last 4 digits, Stripe's reference and your monthly limit. Say "delete my card" to remove it.</p>
 <h2>What we do not do</h2>
 <p>We do not sell your data. We do not use it for advertising.</p>
 <h2>Contact</h2>
 <p>For any request about your data, contact the operator of this service.</p>
 </body></html>`);
+});
+
+// Where Stripe sends the browser after the card page.
+app.get('/card-done', (_req: Request, res: Response) => {
+  res.status(200).type('html').send(CARD_PAGE_DONE);
 });
 
 // Meta webhook verification (GET).

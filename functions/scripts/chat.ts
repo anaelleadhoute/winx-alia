@@ -12,6 +12,7 @@
  *            /memory       what Alia remembers about the current user
  *            /skills       guided procedures in progress for the current user
  *            /reminders    reminders waiting for the current user (they pop up here when due)
+ *            /card         saved card and monthly limit of the current user (needs STRIPE_SECRET_KEY)
  *            /lang fr|us|ru  answer language for the current user
  *            /reset        delete the current user's memories and conversation
  *            /help, /quit
@@ -19,6 +20,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
+import * as http from 'http';
+import { AddressInfo } from 'net';
 
 for (const line of fs.readFileSync(path.join(__dirname, '..', '.env'), 'utf8').split('\n')) {
   const idx = line.indexOf('=');
@@ -38,6 +41,7 @@ import { Attachment, kindOf, splitPath } from '../src/chat/attachments';
 import * as os from 'os';
 import { formatDue } from '../src/reminders/reminders';
 import { Language } from '../src/models/User';
+import { CARD_PAGE_DONE, cardName } from '../src/payments/payments';
 
 const DATA_FILE = path.join(__dirname, '..', '.local-chat.json');
 const store = fileStore(DATA_FILE);
@@ -108,6 +112,11 @@ async function command(line: string): Promise<boolean> {
       for (const r of list) realLog(dim(`  [${r.id}] ${formatDue(r.dueAt)}: ${r.text}`));
       break;
     }
+    case 'card': {
+      const p = (await store.getProfile(userId(phoneFor(current))))?.payment;
+      realLog(dim(`  card: ${p?.card ? cardName(p.card) : 'none'}, monthly limit: ${p?.monthlyLimit ? p.monthlyLimit + ' ₪' : 'none'}${p?.pendingLink ? ', card page sent (write to Alia once it is filled in)' : ''}`));
+      break;
+    }
     case 'lang': {
       const lang = LANGS[(arg || '').toLowerCase()];
       if (!lang) realLog(dim('  use /lang fr, /lang us or /lang ru'));
@@ -125,7 +134,7 @@ async function command(line: string): Promise<boolean> {
       break;
     }
     default:
-      realLog(dim('  /photo <file> [message]  /voice <file>  /user <name>  /users  /memory  /skills  /reminders  /lang fr|us|ru  /reset  /quit'));
+      realLog(dim('  /photo <file> [message]  /voice <file>  /user <name>  /users  /memory  /skills  /reminders  /card  /lang fr|us|ru  /reset  /quit'));
   }
   return true;
 }
@@ -133,6 +142,12 @@ async function command(line: string): Promise<boolean> {
 async function main() {
   realLog(bold('Alia — terminal chat') + dim(`  (memories in ${path.relative(process.cwd(), DATA_FILE)})`));
   realLog(dim('  Type a message, or /help for commands. You are "me"; /user <name> to be someone else.\n'));
+
+  // The page Stripe sends the browser to after the card page.
+  const server = http.createServer((_req, res) => res.setHeader('content-type', 'text/html').end(CARD_PAGE_DONE));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  server.unref();
+  process.env.CARD_RETURN_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   let closed = false;

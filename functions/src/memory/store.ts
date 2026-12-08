@@ -9,6 +9,7 @@ import { Message } from '../models/gpt';
 import { Memory, MemoryChanges } from './memory';
 import { SkillProgress } from '../skills/skills';
 import { Reminder } from '../reminders/reminders';
+import { Payment } from '../payments/payments';
 
 /** Messages sent back to the AI as conversation history (user + assistant turns). */
 export const HISTORY_MAX = 12;
@@ -26,6 +27,8 @@ export interface Profile {
   skills?: SkillProgress[];
   /** The WhatsApp number (its Meta id) this user last wrote to: reminders are sent from it. */
   waPhoneNumberId?: string;
+  /** Saved card and monthly limit (see payments/payments.ts). Never a card number. */
+  payment?: Payment;
 }
 
 export interface UserStore {

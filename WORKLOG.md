@@ -5,6 +5,23 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-12-08 — Payments 1: saved card and monthly limit, Stripe test mode (WA-11)
+
+- New `functions/src/payments/`: `payments.ts` (logic, knows nothing about Stripe), `stripe.ts` (the Stripe
+  part, replaceable), `tools.ts` (`save_card`, `set_monthly_limit`, `delete_card`).
+- The user types the card on Stripe's page. The profile keeps Stripe's references, "Visa ending 4242" and the
+  limit (1 to 5000 ₪ per month). No name or phone number is sent to Stripe by us.
+- The code adds the Stripe link under Alia's message, so the model never copies it.
+- No webhook: after sending the page, Alia checks it at each message until it is completed or expired.
+- "Delete my card" deletes the Stripe customer with all its cards. "Forget everything" does it too; if Stripe
+  fails, nothing is deleted and Alia says so.
+- Test mode only: without `STRIPE_SECRET_KEY` payments are off, and a live key is refused.
+- Terminal chat: new `/card` command.
+- 46 unit tests pass. Checked with Stripe test mode and the real model (French): page, test card 4242, card
+  confirmed, 300 ₪ limit, asked to pay (refused: can't yet), card deleted.
+- Not done: charging (WA-12, WA-13), so the limit is saved but not enforced yet. Not deployed or tested on WhatsApp.
+- Open question: Stripe doesn't offer Israel for the business account. Which company owns Alia's current one?
+
 ## 2026-12-08 — Memory: merge duplicates, expire old tasks (WA-29)
 
 - The learning step can now merge overlapping facts into one line. A merge is all or nothing: if its text

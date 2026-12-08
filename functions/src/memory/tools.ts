@@ -14,7 +14,13 @@ export interface MemoryToolState {
 
 const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
 
-export function memoryTools(store: UserStore, userId: string, state: MemoryToolState): McpTool[] {
+/** `beforeClearAll` removes what is kept elsewhere (the saved card). If it fails, nothing is deleted. */
+export function memoryTools(
+  store: UserStore,
+  userId: string,
+  state: MemoryToolState,
+  beforeClearAll?: () => Promise<unknown>,
+): McpTool[] {
   return [
     {
       name: 'forget_memories',
@@ -34,7 +40,7 @@ export function memoryTools(store: UserStore, userId: string, state: MemoryToolS
     {
       name: 'forget_all_memories',
       description:
-        'Delete everything you remember about this user, the conversation history, their ongoing procedures and their waiting reminders. Only call it after the user has explicitly confirmed, in this conversation, that they want everything deleted.',
+        'Delete everything you remember about this user, the conversation history, their ongoing procedures, their waiting reminders and their saved payment card. Only call it after the user has explicitly confirmed, in this conversation, that they want everything deleted.',
       inputSchema: {
         type: 'object',
         properties: { confirmed: { type: 'boolean', description: 'true only if the user confirmed' } },
@@ -43,6 +49,12 @@ export function memoryTools(store: UserStore, userId: string, state: MemoryToolS
       handler: async (args: { confirmed?: boolean }) => {
         if (args?.confirmed !== true) {
           return text('Not deleted: ask the user to confirm first.');
+        }
+        try {
+          await beforeClearAll?.();
+        } catch (err: any) {
+          console.error('[memory] clearing the saved card failed:', err?.message || err);
+          return text('Not deleted: the saved payment card could not be removed right now. Tell the user to try again in a few minutes.');
         }
         const n = await store.deleteAllMemories(userId);
         state.forgot = true;
