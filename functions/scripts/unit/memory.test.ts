@@ -4,10 +4,27 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSensitive, Memory, MAX_MEMORIES, memoryPrompt, sanitizeChanges } from '../../src/memory/memory';
+import {
+  isSensitive,
+  Memory,
+  MAX_MEMORIES,
+  MemoryKind,
+  memoryPrompt,
+  NEARLY_FULL,
+  sanitizeChanges,
+  splitExpired,
+  TASK_TTL_MS,
+} from '../../src/memory/memory';
 import { learnInput } from '../../src/memory/learn';
 
-const mem = (id: string, text: string): Memory => ({ id, text, kind: 'family', createdAt: 1, updatedAt: 1 });
+const mem = (id: string, text: string, kind: MemoryKind = 'family', updatedAt = 1): Memory => ({
+  id,
+  text,
+  kind,
+  createdAt: 1,
+  updatedAt,
+});
+const fill = (n: number, kind: MemoryKind) => Array.from({ length: n }, (_, i) => mem(`${kind}${i}`, `${kind} fact ${i}`, kind));
 
 test('sensitive data is recognised', () => {
   assert.equal(isSensitive('Teudat zehut 123456782'), true);
@@ -103,4 +120,78 @@ test('a card type and last 4 digits can be remembered, not the rest of the card'
   assert.equal(isSensitive('Visa ending 4580, CVV 123'), true);
   assert.equal(isSensitive('Мой пароль: kotik'), true);
   assert.equal(isSensitive('Срок действия карты 08/27'), true);
+});
+
+test('a full memory accepts an important new fact in place of the oldest least important line', () => {
+  const full = [
+    ...fill(MAX_MEMORIES - 3, 'family'),
+    mem('pref', 'Prefers short answers', 'preference', 1),
+    mem('newTask', 'Opening a bank account', 'task', 20),
+    mem('oldTask', 'Looking for an ulpan', 'task', 10),
+  ];
+  const c = sanitizeChanges({ add: [{ text: 'Baby Eli born in May', kind: 'family' }] }, full);
+  assert.deepEqual(c.add, [{ text: 'Baby Eli born in May', kind: 'family' }]);
+  assert.deepEqual(c.remove, ['oldTask']);
+
+  // A task the user just talked about keeps its place.
+  const touched = sanitizeChanges(
+    { add: [{ text: 'Baby Eli born in May', kind: 'family' }], update: [{ id: 'oldTask', text: 'Looking for an ulpan' }] },
+    full,
+  );
+  assert.deepEqual(touched.remove, ['newTask']);
+});
+
+test('a full memory never gives up family or city facts, and a minor fact cannot push out a better one', () => {
+  const lasting = [...fill(20, 'family'), ...fill(MAX_MEMORIES - 20, 'situation')];
+  assert.deepEqual(sanitizeChanges({ add: [{ text: 'New', kind: 'family' }] }, lasting), { add: [], update: [], remove: [] });
+
+  const prefs = fill(MAX_MEMORIES, 'preference');
+  assert.deepEqual(sanitizeChanges({ add: [{ text: 'New', kind: 'task' }] }, prefs), { add: [], update: [], remove: [] });
+});
+
+test('a merge keeps one line, of the most important kind, and makes room', () => {
+  const existing = [
+    ...fill(MAX_MEMORIES - 3, 'family'),
+    mem('a', 'Lives in Haifa', 'situation'),
+    mem('b', 'Arrived recently in Haifa with wife and son', 'family'),
+    mem('c', 'Partner: wife', 'family'),
+  ];
+  const c = sanitizeChanges(
+    {
+      merge: [{ ids: ['a', 'b', 'c'], text: 'Lives in Haifa with wife and son, arrived recently' }],
+      add: [{ text: 'Maccabi member', kind: 'situation' }],
+      remove: ['b'], // repeated by mistake: the surviving line must stay
+    },
+    existing,
+  );
+  assert.deepEqual(c.update, [{ id: 'b', text: 'Lives in Haifa with wife and son, arrived recently' }]);
+  assert.deepEqual(c.remove, ['a', 'c']);
+  assert.equal(c.add.length, 1);
+});
+
+test('a refused merge loses nothing', () => {
+  const existing = [mem('a', 'Lives in Haifa'), mem('b', 'Has a son'), mem('t', 'Registering son for gan', 'task')];
+  const nothing = { add: [], update: [], remove: [] };
+  const merge = (ids: string[], text: string) => sanitizeChanges({ merge: [{ ids, text }], remove: ids }, existing);
+  assert.deepEqual(merge(['a', 'b'], 'x'.repeat(201)), nothing); // too long: would be cut
+  assert.deepEqual(merge(['a', 'b'], 'Son, ID 123456782'), nothing);
+  assert.deepEqual(merge(['a', 'b'], ' '), nothing);
+  assert.deepEqual(merge(['b', 't'], 'Son, registering for gan'), nothing); // a lasting fact would expire
+  assert.deepEqual(merge(['a', 'a', 'zzz'], 'Lives in Haifa'), nothing);
+});
+
+test('only tasks expire, and only after a long silence', () => {
+  const now = TASK_TTL_MS * 10;
+  const old = now - TASK_TTL_MS - 1;
+  const { current, expired } = splitExpired(
+    [mem('f', 'Has a son', 'family', old), mem('s', 'Lives in Haifa', 'situation', old), mem('t1', 'Old', 'task', old), mem('t2', 'Recent', 'task', now - TASK_TTL_MS)],
+    now,
+  );
+  assert.deepEqual(current.map((m) => m.id), ['f', 's', 't2']);
+  assert.deepEqual(expired.map((m) => m.id), ['t1']);
+});
+
+test('the learning pass is told to clean up only when memory is nearly full', () => {
+  assert.match(learnInput(fill(NEARLY_FULL, 'other'), 'hi', 'hello'), /nearly full/);
+  assert.doesNotMatch(learnInput(fill(NEARLY_FULL - 1, 'other'), 'hi', 'hello'), /nearly full/);
 });

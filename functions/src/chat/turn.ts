@@ -5,7 +5,7 @@
  */
 import { getMcpAssistant } from '../mcp';
 import { Language } from '../models/User';
-import { hasChanges, Memory, MemoryChanges, memoryIntro, memoryPrompt } from '../memory/memory';
+import { hasChanges, Memory, MemoryChanges, memoryIntro, memoryPrompt, splitExpired } from '../memory/memory';
 import { learnFrom } from '../memory/learn';
 import { memoryTools, MemoryToolState } from '../memory/tools';
 import { skillsPrompt } from '../skills/skills';
@@ -93,12 +93,13 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
   let profile: Profile | null = null;
   let isNew = false;
   let memories: Memory[] = [];
+  let expired: Memory[] = [];
   let reminders: Reminder[] = [];
   try {
     const r = await getOrCreateProfile(store, id, phone.replace(/\D/g, ''), parsed.language || defaultLanguage, name);
     profile = r.profile;
     isNew = r.isNew;
-    memories = await store.listMemories(id);
+    ({ current: memories, expired } = splitExpired(await store.listMemories(id)));
     reminders = await store.listReminders(id);
   } catch (err: any) {
     console.error('[turn] profile/memory load failed, answering without memory:', err?.message || err);
@@ -154,6 +155,7 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
         answer,
         { language, ...(name ? { name } : {}) },
       );
+      if (expired.length) await store.deleteMemories(id, expired.map((m) => m.id));
       if (toolState.forgot) return null;
       const changes = await learnFrom(memories, kept, answer);
       if (!hasChanges(changes)) return null;
