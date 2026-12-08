@@ -26,8 +26,16 @@ export interface MemoryChanges {
   remove: string[];
 }
 
-/** Most memories a user can have. Adds beyond this are dropped (the model is told to merge instead). */
+/** Most memories a user can have. */
 export const MAX_MEMORIES = 40;
+/** From this many, the learning pass is told to merge and clean up before adding. */
+export const NEARLY_FULL = 35;
+/** A task not mentioned for this long is forgotten. */
+export const TASK_TTL_MS = 60 * 24 * 60 * 60 * 1000;
+/** When memory is full, a new fact can only replace one of equal or lower importance. */
+const IMPORTANCE: Record<MemoryKind, number> = { other: 0, task: 1, preference: 2, situation: 3, family: 4 };
+/** Never given up to make room: the model can only merge, correct or remove them. */
+const LASTING: MemoryKind[] = ['family', 'situation'];
 /** Longest single memory, in characters. */
 export const MAX_MEMORY_LENGTH = 200;
 
@@ -65,31 +73,77 @@ function cleanKind(kind: unknown): MemoryKind {
 /**
  * Turns whatever the model returned into safe changes: unknown ids dropped, sensitive or empty
  * text dropped, duplicates of existing memories dropped, and the total kept under MAX_MEMORIES.
+ *
+ * A merge comes out as one update plus removals, and is all or nothing: if its text is refused,
+ * none of its lines are touched. When memory is full, a new fact takes the place of the line that
+ * went longest without an update, among those that matter no more than it does (see IMPORTANCE).
  */
 export function sanitizeChanges(raw: any, existing: Memory[]): MemoryChanges {
-  const ids = new Set(existing.map((m) => m.id));
+  const byId = new Map(existing.map((m) => [m.id, m]));
   const known = new Set(existing.map((m) => m.text.toLowerCase()));
+  const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 
-  const remove = (Array.isArray(raw?.remove) ? raw.remove : [])
-    .map((id: unknown) => String(id))
-    .filter((id: string) => ids.has(id));
-  const removed = new Set<string>(remove);
+  const update: MemoryChanges['update'] = [];
+  const removed = new Set<string>();
 
-  const update = (Array.isArray(raw?.update) ? raw.update : [])
-    .map((u: any) => ({ id: String(u?.id), text: cleanText(u?.text) }))
-    .filter((u: { id: string; text: string }) => ids.has(u.id) && !removed.has(u.id) && u.text && !isSensitive(u.text));
-
-  let room = MAX_MEMORIES - (existing.length - removed.size);
-  const add: MemoryChanges['add'] = [];
-  for (const a of Array.isArray(raw?.add) ? raw.add : []) {
-    const text = cleanText(a?.text);
-    if (!text || isSensitive(text) || known.has(text.toLowerCase()) || room <= 0) continue;
-    known.add(text.toLowerCase());
-    add.push({ text, kind: cleanKind(a?.kind) });
-    room--;
+  const inMerge = new Set<string>();
+  for (const m of list(raw?.merge)) {
+    const lines = [...new Set(list(m?.ids).map(String))].flatMap((id) => byId.get(id) ?? []);
+    const text = String(m?.text ?? '').replace(/\s+/g, ' ').trim();
+    const overlaps = lines.some((l) => inMerge.has(l.id));
+    lines.forEach((l) => inMerge.add(l.id)); // even if refused: a "remove" of these lines was part of the merge
+    const tasks = lines.filter((l) => l.kind === 'task').length;
+    const mixesTasks = tasks > 0 && tasks < lines.length; // a lasting fact must not expire with a task
+    if (lines.length < 2 || overlaps || mixesTasks || !text || text.length > MAX_MEMORY_LENGTH || isSensitive(text)) continue;
+    const kept = lines.reduce((a, b) => (IMPORTANCE[b.kind] > IMPORTANCE[a.kind] ? b : a));
+    update.push({ id: kept.id, text });
+    lines.filter((l) => l !== kept).forEach((l) => removed.add(l.id));
   }
 
-  return { add, update, remove };
+  for (const id of list(raw?.remove).map(String)) {
+    if (byId.has(id) && !inMerge.has(id)) removed.add(id);
+  }
+
+  for (const u of list(raw?.update)) {
+    const id = String(u?.id);
+    const text = cleanText(u?.text);
+    if (byId.has(id) && !inMerge.has(id) && !removed.has(id) && text && !isSensitive(text)) update.push({ id, text });
+  }
+
+  // Lines that may give up their place when memory is full, the first to go first.
+  const updated = new Set(update.map((u) => u.id));
+  const replaceable = existing
+    .filter((m) => !LASTING.includes(m.kind) && !removed.has(m.id) && !updated.has(m.id))
+    .sort((a, b) => IMPORTANCE[a.kind] - IMPORTANCE[b.kind] || a.updatedAt - b.updatedAt);
+
+  let room = MAX_MEMORIES - (existing.length - removed.size);
+  let dropped = 0;
+  const add: MemoryChanges['add'] = [];
+  for (const a of list(raw?.add)) {
+    const text = cleanText(a?.text);
+    const kind = cleanKind(a?.kind);
+    if (!text || isSensitive(text) || known.has(text.toLowerCase())) continue;
+    if (room <= 0 && replaceable.length && IMPORTANCE[replaceable[0].kind] <= IMPORTANCE[kind]) {
+      removed.add(replaceable.shift()!.id);
+      room++;
+    }
+    if (room <= 0) {
+      dropped++;
+      continue;
+    }
+    known.add(text.toLowerCase());
+    add.push({ text, kind });
+    room--;
+  }
+  if (dropped) console.warn(`[memory] memory full, ${dropped} new fact(s) not saved`);
+
+  return { add, update, remove: [...removed] };
+}
+
+/** Splits off the tasks nobody mentioned for TASK_TTL_MS. Other kinds never expire. */
+export function splitExpired(memories: Memory[], now = Date.now()): { current: Memory[]; expired: Memory[] } {
+  const isExpired = (m: Memory) => m.kind === 'task' && now - m.updatedAt > TASK_TTL_MS;
+  return { current: memories.filter((m) => !isExpired(m)), expired: memories.filter(isExpired) };
 }
 
 export function hasChanges(c: MemoryChanges): boolean {

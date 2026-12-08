@@ -5,6 +5,20 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-12-08 — Memory: merge duplicates, expire old tasks (WA-29)
+
+- The learning step can now merge overlapping facts into one line. A merge is all or nothing: if its text
+  is refused (too long, sensitive, mixes a task with a lasting fact), the original lines stay.
+- From 35 facts (limit 40), it is told to merge and clean up, whatever the message is about.
+- If memory is still full, a new fact replaces the oldest line of equal or lower importance (other < task <
+  preference < situation < family). Family and situation facts are never given up this way; if nothing can
+  make room, the new fact is not saved and a warning is logged (a count, no content).
+- Tasks not mentioned for 60 days are ignored, and deleted the next time the user writes.
+- 38 unit tests pass. Checked with the real model on made-up facts: a full memory went from 40 to 31 and
+  25 facts in two runs, and the new baby was saved. That clean-up takes about 18 s (normally 3 s), after the reply is sent.
+- Seen: a merge can lose a small nuance ("Rents in Hadar" became "Lives in Hadar neighbourhood, Haifa").
+- Not done: tested on WhatsApp / Firestore (WA-6). Tasks of users who never write again stay stored.
+
 ## 2026-12-03 — Working together: Jira, CONTRIBUTING.md and automatic tests (WA-28)
 
 - Ruben (GitHub `Rubenadhoute`) now has write access to the repo. New tickets #29–#34.
