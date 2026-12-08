@@ -5,6 +5,22 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-12-08 — Kids' shops with a ready-to-pay cart (WA-53), Super-Pharm prices (WA-10)
+
+- Shilav, Toys"R"Us and Motsesim run on Shopify, which gives AI assistants an official entrance (UCP, see each
+  shop's `/agents.md`). New `functions/src/shopping/kids-shops.ts`: `kids_products` searches the three shops
+  live, `kids_cart` prepares a cart. The user gives their address and pays on the shop's page: no card or
+  money goes through us, and no vault is needed.
+- The code adds the cart link under Alia's message, after checking that it belongs to that shop.
+- New tool `superPharmPrices`: prices of Super-Pharm's online shop from its official price file (branch
+  "אתר סחר", about 13,000 products, daily, regular prices before promotions) with a barcode link to each product. It
+  never reads the website: Super-Pharm's terms forbid programs that copy it. Alia can't order there.
+- 43 unit tests pass. Checked by hand: a cart opened on the checkout page of all three shops (nothing ordered).
+  Three French conversations with the real model were right, 7 to 18 s per answer.
+- Before real users: our own Shopify agent profile and credentials (the test uses Shopify's public example and
+  the shared anonymous access), and read Shopify's API terms.
+- Not done: tested on WhatsApp (WA-6).
+
 ## 2026-12-08 — Memory: merge duplicates, expire old tasks (WA-29)
 
 - The learning step can now merge overlapping facts into one line. A merge is all or nothing: if its text
