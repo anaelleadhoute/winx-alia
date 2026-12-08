@@ -14,6 +14,7 @@
     "test:unit": "tsx --test scripts/unit/*.test.ts",
     "try:memory": "tsx scripts/try-memory.ts",
     "chat": "tsx scripts/chat.ts",
+    "chat:demo": "tsx scripts/chat.ts fr demo",
     "bench": "tsx scripts/bench-answers.ts"
   },
   "engines": {

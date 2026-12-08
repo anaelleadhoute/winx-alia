@@ -5,6 +5,22 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-12-08 — Demo: card vault and purchase, fake cards only (WA-52)
+
+- `npm run chat:demo`: save a test card on a page, ask for a product, approve the order on a page, see it paid.
+  Made-up shop with 6 products; no real money.
+- Code in `functions/scripts/vault-demo/`, not in `src/`, so it is not in the built bot. `chat/turn.ts` got an optional
+  `extra` input (instructions, tools, footer) that only the terminal chat uses.
+- The vault accepts only 3 public test card numbers, in memory, gone when the chat closes; the CVV is never
+  kept. Pages are served on this computer only, with a secret address, for 15 minutes.
+- No tool can pay: only the approval page can, once per order. Alia sees "Visa ending 4242", never the number.
+- Found in the live test: asked "C'est payé ?", Alia prepared the same order again. Now a repeat of the last
+  paid order is refused unless the user clearly asks for it; 4 live checks were right.
+- 42 unit tests pass.
+- Not proven: ordering on a real store's website. Super-Pharm's terms forbid programs that copy its content,
+  and its robots.txt keeps general bots out of the cart.
+- For real cards: rent a certified vault, never this one.
+
 ## 2026-12-08 — Memory: merge duplicates, expire old tasks (WA-29)
 
 - The learning step can now merge overlapping facts into one line. A merge is all or nothing: if its text

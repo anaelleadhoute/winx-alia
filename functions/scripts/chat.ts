@@ -5,6 +5,8 @@
  *
  * Run from functions/:  npm run chat            (or: npm run chat -- fr)
  *
+ * Purchase demo (fake shop, test cards only):  npm run chat:demo
+ *
  * Commands:  /photo <file> [message]  send a photo or a PDF (drag the file into the window)
  *            /voice <file>  send a voice note
  *            /user <name>  switch to (or create) another test user
@@ -38,6 +40,7 @@ import { Attachment, kindOf, splitPath } from '../src/chat/attachments';
 import * as os from 'os';
 import { formatDue } from '../src/reminders/reminders';
 import { Language } from '../src/models/User';
+import { VaultDemo } from './vault-demo/demo';
 
 const DATA_FILE = path.join(__dirname, '..', '.local-chat.json');
 const store = fileStore(DATA_FILE);
@@ -144,6 +147,17 @@ async function main() {
   };
   prompt();
 
+  let demo: VaultDemo | undefined;
+  if (process.argv.includes('demo')) {
+    demo = new VaultDemo((message) => {
+      realLog(`\n${cyan('Demo ›')} ${message}\n`);
+      prompt();
+    });
+    (await demo.start()).unref();
+    realLog(dim('\n  Purchase demo: fake shop, TEST CARDS ONLY (4242 4242 4242 4242). Never type a real card.'));
+    prompt();
+  }
+
   // Due reminders pop up in the chat, as they would arrive on WhatsApp. Checked every 5 seconds;
   // on the real bot a scheduler does it every 5 minutes.
   const timer = setInterval(() => {
@@ -187,7 +201,7 @@ async function main() {
     }
     const started = Date.now();
     realLog(dim('  …'));
-    const turn = await answerTurn({ store, phone: phoneFor(current), text, name: current, defaultLanguage, attachments });
+    const turn = await answerTurn({ store, phone: phoneFor(current), text, name: current, defaultLanguage, attachments, extra: demo?.forUser(userId(phoneFor(current))) });
     if (turn.heard) realLog(dim(`  🎤 heard: ${turn.heard}`));
     realLog(`\n${cyan('Alia ›')} ${turn.reply}\n${dim(`  (${((Date.now() - started) / 1000).toFixed(1)}s)`)}`);
     const changes = await turn.finish();

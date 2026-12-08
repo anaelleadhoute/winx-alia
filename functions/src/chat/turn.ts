@@ -3,7 +3,7 @@
  * WhatsApp test bot (lean.ts) and the terminal chat (scripts/chat.ts): only the way the
  * message arrives and the reply leaves differs.
  */
-import { getMcpAssistant } from '../mcp';
+import { getMcpAssistant, McpTool } from '../mcp';
 import { Language } from '../models/User';
 import { hasChanges, Memory, MemoryChanges, memoryIntro, memoryPrompt, splitExpired } from '../memory/memory';
 import { learnFrom } from '../memory/learn';
@@ -29,6 +29,14 @@ export function parseLanguage(text: string): { language?: Language; text: string
   return { text };
 }
 
+/** Something one caller adds to the conversation (the terminal chat's demo). The WhatsApp bot passes none. */
+export interface TurnExtra {
+  instructions: string;
+  tools: McpTool[];
+  /** Text added under the reply, e.g. a link the model must not copy itself. */
+  footer?: () => string | undefined;
+}
+
 export interface TurnInput {
   store: UserStore;
   phone: string;
@@ -37,6 +45,7 @@ export interface TurnInput {
   defaultLanguage: Language;
   /** Photos, PDFs or a voice note sent with (or instead of) the text. */
   attachments?: Attachment[];
+  extra?: TurnExtra;
 }
 
 export interface Turn {
@@ -66,7 +75,7 @@ const SORRY: Record<string, Record<Language, string>> = {
   },
 };
 
-export async function answerTurn({ store, phone, text: raw, name, defaultLanguage, attachments = [] }: TurnInput): Promise<Turn> {
+export async function answerTurn({ store, phone, text: raw, name, defaultLanguage, attachments = [], extra }: TurnInput): Promise<Turn> {
   const parsed = parseLanguage(raw);
   const id = userId(phone);
 
@@ -125,11 +134,12 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
       recentHistory(profile?.history),
       profile
         ? {
-            extraInstructions: [memoryPrompt(memories), skillsPrompt(SKILLS, profile.skills), remindersPrompt(reminders)].join('\n\n'),
+            extraInstructions: [memoryPrompt(memories), skillsPrompt(SKILLS, profile.skills), remindersPrompt(reminders), ...(extra ? [extra.instructions] : [])].join('\n\n'),
             extraTools: [
               ...memoryTools(store, id, toolState),
               ...skillTools(store, id, SKILLS),
               ...reminderTools(store, id, language),
+              ...(extra?.tools || []),
             ],
             attachments: files,
           }
@@ -168,7 +178,7 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
   };
 
   return {
-    reply: isNew && answered ? `${answer}\n\n${memoryIntro(language)}` : answer,
+    reply: [answer, answered && extra?.footer?.(), isNew && answered && memoryIntro(language)].filter(Boolean).join('\n\n'),
     language,
     isNew,
     heard,
