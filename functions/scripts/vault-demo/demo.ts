@@ -1,6 +1,6 @@
 /**
  * Vault demo, "like Instinct": the user saves a card on a page, Alia prepares an order in a made-up shop,
- * the user approves it on a page, and the vault hands the card to the shop. Alia never sees the card, and
+ * the user approves it on a page, and a robot buys it on the shop's website with the card from the vault. Alia never sees the card, and
  * no tool can pay: only the approval page can.
  *
  * Terminal chat only (npm run chat:demo). It lives in scripts/, so it is never deployed.
@@ -10,17 +10,18 @@ import { randomBytes } from 'crypto';
 import { AddressInfo } from 'net';
 import { McpTool } from '../../src/mcp';
 import { TurnExtra } from '../../src/chat/turn';
-import { DemoVault } from './vault';
-import { checkout, MAX_QUANTITY, PRODUCTS, shekels } from './shop';
+import { CardDetails, DemoVault } from './vault';
+import { MAX_QUANTITY, PRODUCTS, shekels } from './shop';
+import { Outcome } from './robot';
 
 const PAGE_TTL_MS = 15 * 60 * 1000;
 
 export interface Order {
   id: number;
   userId: string;
-  lines: { name: string; quantity: number; price: number }[];
+  lines: { id: string; name: string; quantity: number; price: number }[];
   total: number;
-  status: 'waiting for approval' | 'paying' | 'paid' | 'declined' | 'cancelled';
+  status: 'waiting for approval' | 'paying' | 'cancelled' | 'unknown, check with the shop' | Outcome;
 }
 
 type Page = { userId: string; expiresAt: number; order?: Order };
@@ -58,13 +59,16 @@ const approvalForm = (order: Order, card: string, message?: string) =>
   );
 
 export class VaultDemo {
-  readonly vault = new DemoVault();
   private orders: Order[] = [];
   private pages = new Map<string, Page>();
   private origin = '';
 
-  /** `notify` tells the user, in the chat, what happened on a page. */
-  constructor(private notify: (message: string) => void) {}
+  /** `notify` tells the user, in the chat, what happened. `buy` places an approved order (the robot). */
+  constructor(
+    private notify: (message: string) => void,
+    private buy: (order: Order, card: CardDetails) => Promise<Outcome>,
+    readonly vault = new DemoVault(),
+  ) {}
 
   /** Serves the pages on this computer only. */
   async start(): Promise<http.Server> {
@@ -132,14 +136,24 @@ export class VaultDemo {
     if (!/^\d{3}$/.test(cvv)) return show('Type 3 digits.');
     if (!this.vault.label(userId)) return show('There is no card in the vault any more.');
     order.status = 'paying'; // before anything slow, so a double click can't pay twice
+    this.notify(`Approved. The robot is buying order ${order.id} in the demo shop…`);
     try {
-      order.status = await this.vault.payWith(userId, cvv, (card) => checkout(order.total, card));
+      order.status = await this.vault.payWith(userId, cvv, (card) => this.buy(order, card));
     } catch {
-      order.status = 'declined';
+      order.status = 'unknown, check with the shop';
     }
-    return order.status === 'paid'
-      ? done('Paid (test)', `Order ${order.id} paid: ${shekels(order.total)} (test, no real money).`)
-      : done('Card declined', `Order ${order.id}: the card was declined, nothing was paid.`);
+    switch (order.status) {
+      case 'paid':
+        return done('Paid (test)', `Order ${order.id} paid: ${shekels(order.total)} (test, no real money).`);
+      case 'declined':
+        return done('Card declined', `Order ${order.id}: the card was declined, nothing was paid.`);
+      case 'price changed':
+        return done('Price changed', `Order ${order.id}: the shop's price changed, so the robot stopped before paying.`);
+      case 'failed':
+        return done('Not ordered', `Order ${order.id}: the robot could not finish, nothing was paid.`);
+      default:
+        return done('Result unknown', `Order ${order.id}: the robot clicked Pay but got no answer. Check with the shop before trying again.`);
+    }
   }
 
   /** What the terminal chat adds to each message of this user. */
@@ -193,7 +207,7 @@ export class VaultDemo {
             if (!product || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
               return text(`Not prepared: use products from the list, 1 to ${MAX_QUANTITY} of each.`);
             }
-            lines.push({ name: product.name, price: product.price, quantity });
+            lines.push({ id: product.id, name: product.name, price: product.price, quantity });
           }
           if (!lines.length || lines.length > PRODUCTS.length) return text('Not prepared: choose at least one product, each one once.');
           const last = this.orders.filter((o) => o.userId === userId && o.status === 'paid').pop();
@@ -210,7 +224,7 @@ export class VaultDemo {
           link = this.open({ userId, order });
           return text(
             `Order ${order.id} is ready, NOT paid: ${describe(order)}. Total ${shekels(total)}. ` +
-              `Tell the user the items and the total, and that they approve and pay on the page. ${linkNote}`,
+              `Tell the user the items and the total, and that they approve on the page, then a robot places the order in a Chrome window. ${linkNote}`,
           );
         },
       },
@@ -218,6 +232,7 @@ export class VaultDemo {
 
     return {
       tools,
+      skipLearning: true, // nothing fake in her long-term memory
       footer: () => link && `🔒 ${link}`,
       instructions: `PURCHASE DEMO (this replaces "you can't pay" above, for the demo shop only). Everything is fake: no real money, nothing is delivered.
 Demo shop: ${PRODUCTS.map((p) => `${p.id} = ${p.name}, ${shekels(p.price)}`).join('; ')}.

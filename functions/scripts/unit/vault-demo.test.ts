@@ -4,12 +4,25 @@ import assert from 'node:assert/strict';
 import * as http from 'http';
 import { VaultDemo } from '../vault-demo/demo';
 import { DemoVault } from '../vault-demo/vault';
+import { startShop } from '../vault-demo/shop';
+import { Outcome } from '../vault-demo/robot';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 const ID = 'whatsapp:+1';
 
-async function setup() {
+async function setup(outcome?: Outcome | 'crash') {
   const notes: string[] = [];
-  const demo = new VaultDemo((m) => notes.push(m));
+  let bought = 0;
+  const demo = new VaultDemo(
+    (m) => notes.push(m),
+    async (_order, card) => {
+      bought++;
+      if (outcome === 'crash') throw new Error('no answer');
+      return outcome || (card.number === '4000000000000002' ? 'declined' : 'paid');
+    },
+  );
   const server = await demo.start();
   const run = async (tool: string, args = {}, user = ID) => {
     const extra = demo.forUser(user);
@@ -18,7 +31,7 @@ async function setup() {
   };
   const post = (url: string, body: Record<string, string>) => fetch(url, { method: 'POST', body: new URLSearchParams(body) });
   const order = () => run('demo_order', { items: [{ id: 'sun', quantity: 2 }] });
-  return { demo, notes, run, post, order, close: () => (server.closeAllConnections(), server.close()) };
+  return { demo, notes, bought: () => bought, run, post, order, close: () => (server.closeAllConnections(), server.close()) };
 }
 
 test('the vault refuses anything but test cards, and does not keep or repeat it', async () => {
@@ -55,6 +68,7 @@ test('an order is paid only from the approval page, once, and Alia never sees th
     assert.equal((await t.post(url, { action: 'pay', cvv: 'x' })).status, 400);
     const both = await Promise.all([t.post(url, { action: 'pay', cvv: '123' }), t.post(url, { action: 'pay', cvv: '123' })]);
     assert.equal(both.filter((r) => r.status === 200).length, 1);
+    assert.equal(t.bought(), 1);
     assert.equal(t.notes.filter((n) => /paid: 99\.80/.test(n)).length, 1);
     const seen = t.demo.forUser(ID).instructions;
     assert.match(seen, /Visa ending 4242[\s\S]*99\.80 ₪, PAID/);
@@ -104,5 +118,46 @@ test('pages need their secret address and this computer’s own host name', asyn
     assert.equal(status, 404);
   } finally {
     t.close();
+  }
+});
+
+test('the robot stopping early is never reported as paid, and an unknown result says so', async () => {
+  for (const [outcome, message] of [['price changed', /stopped before paying/], ['failed', /nothing was paid/], ['crash', /Check with the shop/]] as const) {
+    const t = await setup(outcome);
+    try {
+      t.demo.vault.save(ID, '4242424242424242', '12/34');
+      await t.post((await t.order()).url, { action: 'pay', cvv: '123' });
+      assert.match(t.notes.at(-1)!, message);
+      assert.doesNotMatch(t.demo.forUser(ID).instructions, /, PAID/);
+    } finally {
+      t.close();
+    }
+  }
+});
+
+test('the vault keeps a test card between sessions, never a CVV, and ignores anything else in its file', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vault-')), 'vault.json');
+  new DemoVault(file).save(ID, '4242424242424242', '12/34');
+  assert.equal(new DemoVault(file).label(ID), 'Visa ending 4242');
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /cvv/i);
+  new DemoVault(file).remove(ID);
+  assert.equal(new DemoVault(file).label(ID), null);
+  fs.writeFileSync(file, JSON.stringify({ [ID]: { number: '4539578763621486', expiry: '12/34' } }));
+  assert.equal(new DemoVault(file).label(ID), null);
+});
+
+test('the demo shop charges only its cart, and only test cards', async () => {
+  const shop = await startShop();
+  try {
+    const add = await fetch(`${shop.url}/add`, { method: 'POST', body: new URLSearchParams({ id: 'sun', quantity: '2' }), redirect: 'manual' });
+    const headers = { cookie: add.headers.get('set-cookie')!.split(';')[0] };
+    const pay = async (number: string) => (await fetch(`${shop.url}/pay`, { method: 'POST', headers, body: new URLSearchParams({ number, cvv: '123' }) })).text();
+    assert.match(await pay('4539578763621486'), /declined/);
+    assert.match(await pay('4242424242424242'), /99\.80/);
+    assert.match(await pay('4242424242424242'), /declined/); // the cart is empty now
+    assert.deepEqual(shop.paid, [9980]);
+  } finally {
+    shop.server.closeAllConnections();
+    shop.server.close();
   }
 });

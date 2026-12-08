@@ -41,6 +41,9 @@ import * as os from 'os';
 import { formatDue } from '../src/reminders/reminders';
 import { Language } from '../src/models/User';
 import { VaultDemo } from './vault-demo/demo';
+import { DemoVault } from './vault-demo/vault';
+import { startShop } from './vault-demo/shop';
+import { buyWithRobot } from './vault-demo/robot';
 
 const DATA_FILE = path.join(__dirname, '..', '.local-chat.json');
 const store = fileStore(DATA_FILE);
@@ -149,10 +152,16 @@ async function main() {
 
   let demo: VaultDemo | undefined;
   if (process.argv.includes('demo')) {
-    demo = new VaultDemo((message) => {
-      realLog(`\n${cyan('Demo ›')} ${message}\n`);
-      prompt();
-    });
+    const shop = await startShop();
+    shop.server.unref();
+    demo = new VaultDemo(
+      (message) => {
+        realLog(`\n${cyan('Demo ›')} ${message}\n`);
+        prompt();
+      },
+      (order, card) => buyWithRobot(shop.url, order, card),
+      new DemoVault(path.join(__dirname, '..', '.local-vault.json')),
+    );
     (await demo.start()).unref();
     realLog(dim('\n  Purchase demo: fake shop, TEST CARDS ONLY (4242 4242 4242 4242). Never type a real card.'));
     prompt();

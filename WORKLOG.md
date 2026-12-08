@@ -11,12 +11,16 @@ Newest entries at the top. Dates are absolute.
   Made-up shop with 6 products; no real money.
 - Code in `functions/scripts/vault-demo/`, not in `src/`, so it is not in the built bot. `chat/turn.ts` got an optional
   `extra` input (instructions, tools, footer) that only the terminal chat uses.
-- The vault accepts only 3 public test card numbers, in memory, gone when the chat closes; the CVV is never
-  kept. Pages are served on this computer only, with a secret address, for 15 minutes.
+- The vault accepts only 3 public test card numbers and remembers them in `functions/.local-vault.json` (ignored by Git,
+  not encrypted: fine only for public test numbers); the CVV is never kept. Pages are served on this computer only, with a secret address, for 15 minutes.
 - No tool can pay: only the approval page can, once per order. Alia sees "Visa ending 4242", never the number.
 - Found in the live test: asked "C'est payé ?", Alia prepared the same order again. Now a repeat of the last
   paid order is refused unless the user clearly asks for it; 4 live checks were right.
-- 42 unit tests pass.
+- The robot (9 Dec, `robot.ts`): after the approval, a real Chrome window opens the demo shop's website, searches, fills
+  the cart, types the card from the vault and clicks Pay. It can only open the demo shop, and stops before typing the
+  card if the total is not exactly the approved one. If Pay was clicked with no answer, the result is "unknown", never "failed".
+- The demo no longer adds anything to Alia's long-term memory. New dev library: `playwright-core`; needs Google Chrome.
+- 45 unit tests pass. Checked with Chrome: paid, declined, price changed, and a full French conversation.
 - Not proven: ordering on a real store's website. Super-Pharm's terms forbid programs that copy its content,
   and its robots.txt keeps general bots out of the cart.
 - For real cards: rent a certified vault, never this one.

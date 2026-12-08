@@ -35,6 +35,8 @@ export interface TurnExtra {
   tools: McpTool[];
   /** Text added under the reply, e.g. a link the model must not copy itself. */
   footer?: () => string | undefined;
+  /** Don't turn this conversation into long-term memories. */
+  skipLearning?: boolean;
 }
 
 export interface TurnInput {
@@ -166,7 +168,7 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
         { language, ...(name ? { name } : {}) },
       );
       if (expired.length) await store.deleteMemories(id, expired.map((m) => m.id));
-      if (toolState.forgot) return null;
+      if (toolState.forgot || extra?.skipLearning) return null;
       const changes = await learnFrom(memories, kept, answer);
       if (!hasChanges(changes)) return null;
       await store.applyMemoryChanges(id, changes);
