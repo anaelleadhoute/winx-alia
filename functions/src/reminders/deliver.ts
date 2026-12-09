@@ -4,7 +4,7 @@
  */
 import { Language } from '../models/User';
 import { Profile, UserStore } from '../memory/store';
-import { MAX_ATTEMPTS, Reminder, reminderMessage, WINDOW_MS } from './reminders';
+import { MAX_ATTEMPTS, nextDue, Reminder, reminderMessage, WINDOW_MS } from './reminders';
 
 export interface Delivery {
   reminder: Reminder;
@@ -58,11 +58,17 @@ export async function deliverDue(
         history: [...(profile.history || []), { role: 'assistant' as const, content: message, time: now }],
       });
       result.sent++;
+      // Outside the try's retry: if only this fails, the message must not be sent a second time.
+      await reschedule(store, reminder, now).catch((err) =>
+        console.error(`[reminders] could not set the next date of ${reminder.id}:`, err?.message || err),
+      );
     } catch (err: any) {
       const attempts = (reminder.attempts || 0) + 1;
       console.error(`[reminders] sending ${reminder.id} failed (try ${attempts}):`, err?.response?.data?.error?.message || err?.message || err);
       if (attempts >= MAX_ATTEMPTS) {
+        // This time is lost; a repeating reminder still comes back next time.
         result.dropped++;
+        await reschedule(store, reminder, now);
       } else {
         await store.restoreReminder({ ...reminder, attempts });
         result.failed++;
@@ -70,4 +76,12 @@ export async function deliverDue(
     }
   }
   return result;
+}
+
+/** A repeating reminder goes back in the waiting list with its next date; a one-time one is done. */
+async function reschedule(store: UserStore, reminder: Reminder, now: number): Promise<void> {
+  const next = nextDue(reminder, now);
+  if (next === undefined) return;
+  const { attempts: _attempts, ...rest } = reminder;
+  await store.restoreReminder({ ...rest, dueAt: next });
 }
