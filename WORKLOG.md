@@ -5,6 +5,20 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-12-09 — Tool descriptions in English only (WA-31)
+
+- The five older tools (`govServicesFinder`, `benefitsFinder`, `bankingGuide`, `healthcareNavigator`,
+  `transportationGuide`) gave French users a French description. They now use their existing English
+  text for everyone, the one English and Russian users already got. The data they return is unchanged
+  and still in the user's language.
+- New unit test `scripts/unit/tools.test.ts`: every tool's description is the same for fr / us / ru and has
+  no French accents or Cyrillic. contactFinder's "Known values" list is skipped: it is the directory's own
+  French category names, which the model must use as written. 39 unit tests pass.
+- `npm run bench`, 3 runs before and 3 after: same tools picked. The only differences (question 1 sometimes
+  adds `benefitsFinder`, a question now and then uses no tool) show up in the runs before the change too.
+- Not done: the tools' error and "nothing found" messages are still per language; they are answers, not
+  descriptions.
+
 ## 2026-12-08 — Memory: merge duplicates, expire old tasks (WA-29)
 
 - The learning step can now merge overlapping facts into one line. A merge is all or nothing: if its text
