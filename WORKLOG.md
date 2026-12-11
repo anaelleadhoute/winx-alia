@@ -32,6 +32,33 @@ Newest entries at the top. Dates are absolute.
 - Not done: the tools' error and "nothing found" messages are still per language; they are answers, not
   descriptions.
 
+## 2026-12-09 — Repeating reminders: weekly, monthly, yearly (WA-30)
+
+- `set_reminder` takes an optional `repeat`: `weekly`, `monthly` or `yearly`. The reminder keeps its first date
+  as Israel local time (`anchor`), so every next one keeps the weekday or day of the month and the hour, across
+  summer/winter time. Monthly on the 29th–31st goes out on the last day of shorter months and is back on the 31st
+  when the month has one; yearly on 29 February goes out on 28 February.
+- After sending, the scheduler puts it back with its next date instead of deleting it (`nextDue` in
+  `reminders.ts`, `reschedule` in `deliver.ts`). Times missed while it waited for the user to write are skipped:
+  one message, not a backlog. If one time fails 3 times it is lost, but the next one is still planned.
+- Alia's list shows "…, then every month"; `cancel_reminder` stops all the next ones. Instructions updated in
+  `reminders.ts` and the can / can't lines of `mcp/prompts.ts` (WA-53 changes the same line: small conflict
+  for whichever is merged second).
+- Shabbat and holidays: kept as before, sent at the time the user chose (they pick the weekday or date).
+  A monthly date that falls on Shabbat is still sent. To decide if that should move.
+- 42 unit tests pass (4 new: next dates incl. month ends, clock change, 29 Feb and missed times; the tool;
+  a monthly reminder sent 3 months running then cancelled; a failed month).
+- Checked with the real model, through the terminal-chat code with the clock moved forward: "Rappelle-moi le 10
+  de chaque mois de payer le loyer" → saved monthly, sent 10 Dec, 10 Jan, 10 Feb, listed correctly, stopped
+  on "arrête le rappel du loyer" and nothing sent the next month. "Every Sunday at 8pm" → weekly from Sunday 13
+  Dec 20:00. "Tous les jours à 8h" → Alia says she can't yet and offers 7 weekly reminders.
+- Review fix (11 Dec, by Anaelle with Claude): a storage error while putting a reminder back no longer stops the
+  run or skips the other due reminders; it is logged. New unit test.
+- Not built: daily or every-2-weeks reminders, an end date or a number of times, `/reminders` in the terminal
+  chat showing the repeat (left out because WA-11 changes the lines next to it). Not tried on WhatsApp /
+  Firestore (WA-6).
+
+
 ## 2026-12-08 — Kids' shops with a ready-to-pay cart (WA-53), Super-Pharm prices (WA-10)
 
 - Shilav, Toys"R"Us and Motsesim run on Shopify, which gives AI assistants an official entrance (UCP, see each
