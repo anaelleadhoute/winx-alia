@@ -18,6 +18,20 @@ Newest entries at the top. Dates are absolute.
 - 44 unit tests pass. Four French conversations with the real model (kitchen, flowers, pyjama, running shoes): right
   shops, translated names, carts at Fox Home, Fox and Zer4U; the Fox and Zer4U carts open on their checkout pages.
 
+## 2026-12-09 — Tool descriptions in English only (WA-31)
+
+- The five older tools (`govServicesFinder`, `benefitsFinder`, `bankingGuide`, `healthcareNavigator`,
+  `transportationGuide`) gave French users a French description. They now use their existing English
+  text for everyone, the one English and Russian users already got. The data they return is unchanged
+  and still in the user's language.
+- New unit test `scripts/unit/tools.test.ts`: every tool's description is the same for fr / us / ru and has
+  no French accents or Cyrillic. contactFinder's "Known values" list is skipped: it is the directory's own
+  French category names, which the model must use as written. 39 unit tests pass.
+- `npm run bench`, 3 runs before and 3 after: same tools picked. The only differences (question 1 sometimes
+  adds `benefitsFinder`, a question now and then uses no tool) show up in the runs before the change too.
+- Not done: the tools' error and "nothing found" messages are still per language; they are answers, not
+  descriptions.
+
 ## 2026-12-09 — Repeating reminders: weekly, monthly, yearly (WA-30)
 
 - `set_reminder` takes an optional `repeat`: `weekly`, `monthly` or `yearly`. The reminder keeps its first date
@@ -41,6 +55,7 @@ Newest entries at the top. Dates are absolute.
 - Not built: daily or every-2-weeks reminders, an end date or a number of times, `/reminders` in the terminal
   chat showing the repeat (left out because WA-11 changes the lines next to it). Not tried on WhatsApp /
   Firestore (WA-6).
+
 
 ## 2026-12-08 — Kids' shops with a ready-to-pay cart (WA-53), Super-Pharm prices (WA-10)
 
