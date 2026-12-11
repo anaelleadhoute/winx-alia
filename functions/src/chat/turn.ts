@@ -13,7 +13,7 @@ import { skillTools } from '../skills/tools';
 import { SKILLS } from '../skills/catalog';
 import { Reminder, remindersPrompt } from '../reminders/reminders';
 import { reminderTools } from '../reminders/tools';
-import { kidsShopTools, ShopToolState } from '../shopping/kids-shops';
+import { shopTools, ShopToolState } from '../shopping/shops';
 import { Attachment, historyText, refusal, transcribe } from './attachments';
 import { getOrCreateProfile, Profile, recentHistory, saveTurn, userId, UserStore } from '../memory/store';
 
@@ -132,7 +132,7 @@ export async function answerTurn({ store, phone, text: raw, name, defaultLanguag
               ...memoryTools(store, id, toolState),
               ...skillTools(store, id, SKILLS),
               ...reminderTools(store, id, language),
-              ...kidsShopTools(shopState),
+              ...shopTools(shopState),
             ],
             attachments: files,
           }

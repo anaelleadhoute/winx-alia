@@ -5,6 +5,19 @@ Newest entries at the top. Dates are absolute.
 
 ---
 
+## 2026-12-11 — Five more shops; Alia never handles cards (WA-53)
+
+- Decision (11 Dec): for now Alia doesn't handle any card. She prepares the cart and sends the shop's own payment
+  link. The Stripe saved card (#37) and the vault and robot demo (#38) are closed, with their branches kept.
+- `shopping/kids-shops.ts` became `shopping/shops.ts`, with tools `shop_products` and `shop_cart`. Added Home Center,
+  Fox Home, Fox, Mega Sport and Zer4U (8 shops). Alia picks 1 to 3 shops per search.
+- Product names are translated, with the Hebrew name in brackets. Under 100 ₪, Alia warns that delivery may cost as
+  much as the items. At Zer4U, she says the delivery date and card are chosen on the page.
+- Found while scanning about 100 Israeli shops on 9 Dec: 21 use Shopify's official access for assistants (list in the
+  pull request). None of the Israeli ones accepts payment through an assistant.
+- 44 unit tests pass. Four French conversations with the real model (kitchen, flowers, pyjama, running shoes): right
+  shops, translated names, carts at Fox Home, Fox and Zer4U; the Fox and Zer4U carts open on their checkout pages.
+
 ## 2026-12-08 — Kids' shops with a ready-to-pay cart (WA-53), Super-Pharm prices (WA-10)
 
 - Shilav, Toys"R"Us and Motsesim run on Shopify, which gives AI assistants an official entrance (UCP, see each
