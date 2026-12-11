@@ -65,13 +65,16 @@ export async function deliverDue(
     } catch (err: any) {
       const attempts = (reminder.attempts || 0) + 1;
       console.error(`[reminders] sending ${reminder.id} failed (try ${attempts}):`, err?.response?.data?.error?.message || err?.message || err);
+      // Never let a storage error stop the run: the other due reminders must still go out.
+      const putBack = (what: string, save: Promise<void>) =>
+        save.catch((e) => console.error(`[reminders] could not ${what} ${reminder.id}, it is lost:`, e?.message || e));
       if (attempts >= MAX_ATTEMPTS) {
         // This time is lost; a repeating reminder still comes back next time.
         result.dropped++;
-        await reschedule(store, reminder, now);
+        await putBack('set the next date of', reschedule(store, reminder, now));
       } else {
-        await store.restoreReminder({ ...reminder, attempts });
         result.failed++;
+        await putBack('put back', store.restoreReminder({ ...reminder, attempts }));
       }
     }
   }

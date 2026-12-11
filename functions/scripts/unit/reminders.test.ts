@@ -211,3 +211,30 @@ test('repeating: when a month fails 3 times it is lost, but the next month is st
   assert.equal(israelLocal(r.dueAt), '2027-01-10T09:00');
   assert.equal(r.attempts, undefined);
 });
+
+test('repeating: if saving the next date fails too, the run still sends the other reminders', async () => {
+  const store = await storeWith('u1', 'u2');
+  await store.addReminder('u1', { text: 'rent', dueAt: at('2026-12-10T09:00'), repeat: 'monthly', anchor: '2026-12-10T09:00' });
+  await store.addReminder('u2', { text: 'other', dueAt: at('2026-12-10T09:00') });
+  const sent: string[] = [];
+  const send = async ({ reminder }: Delivery) => {
+    if (reminder.userId === 'u1') throw new Error('network');
+    sent.push(reminder.text);
+  };
+  const realError = console.error;
+  console.error = () => undefined;
+  try {
+    const now = at('2026-12-10T09:01');
+    for (let i = 1; i < MAX_ATTEMPTS; i++) await deliverDue(store, send, { now, outsideWindow: true });
+    sent.length = 0;
+    await store.addReminder('u2', { text: 'other', dueAt: at('2026-12-10T09:00') });
+    store.restoreReminder = async () => {
+      throw new Error('database down');
+    };
+    const result = await deliverDue(store, send, { now, outsideWindow: true });
+    assert.equal(result.dropped, 1);
+    assert.deepEqual(sent, ['other']);
+  } finally {
+    console.error = realError;
+  }
+});

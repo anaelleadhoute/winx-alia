@@ -52,6 +52,8 @@ Newest entries at the top. Dates are absolute.
   de chaque mois de payer le loyer" → saved monthly, sent 10 Dec, 10 Jan, 10 Feb, listed correctly, stopped
   on "arrête le rappel du loyer" and nothing sent the next month. "Every Sunday at 8pm" → weekly from Sunday 13
   Dec 20:00. "Tous les jours à 8h" → Alia says she can't yet and offers 7 weekly reminders.
+- Review fix (11 Dec, by Anaelle with Claude): a storage error while putting a reminder back no longer stops the
+  run or skips the other due reminders; it is logged. New unit test.
 - Not built: daily or every-2-weeks reminders, an end date or a number of times, `/reminders` in the terminal
   chat showing the repeat (left out because WA-11 changes the lines next to it). Not tried on WhatsApp /
   Firestore (WA-6).
