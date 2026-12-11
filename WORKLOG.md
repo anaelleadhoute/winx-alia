@@ -18,6 +18,20 @@ Newest entries at the top. Dates are absolute.
 - 44 unit tests pass. Four French conversations with the real model (kitchen, flowers, pyjama, running shoes): right
   shops, translated names, carts at Fox Home, Fox and Zer4U; the Fox and Zer4U carts open on their checkout pages.
 
+## 2026-12-09 — Tool descriptions in English only (WA-31)
+
+- The five older tools (`govServicesFinder`, `benefitsFinder`, `bankingGuide`, `healthcareNavigator`,
+  `transportationGuide`) gave French users a French description. They now use their existing English
+  text for everyone, the one English and Russian users already got. The data they return is unchanged
+  and still in the user's language.
+- New unit test `scripts/unit/tools.test.ts`: every tool's description is the same for fr / us / ru and has
+  no French accents or Cyrillic. contactFinder's "Known values" list is skipped: it is the directory's own
+  French category names, which the model must use as written. 39 unit tests pass.
+- `npm run bench`, 3 runs before and 3 after: same tools picked. The only differences (question 1 sometimes
+  adds `benefitsFinder`, a question now and then uses no tool) show up in the runs before the change too.
+- Not done: the tools' error and "nothing found" messages are still per language; they are answers, not
+  descriptions.
+
 ## 2026-12-08 — Kids' shops with a ready-to-pay cart (WA-53), Super-Pharm prices (WA-10)
 
 - Shilav, Toys"R"Us and Motsesim run on Shopify, which gives AI assistants an official entrance (UCP, see each
@@ -33,6 +47,7 @@ Newest entries at the top. Dates are absolute.
 - Before real users: our own Shopify agent profile and credentials (the test uses Shopify's public example and
   the shared anonymous access), and read Shopify's API terms.
 - Not done: tested on WhatsApp (WA-6).
+
 
 ## 2026-12-08 — Memory: merge duplicates, expire old tasks (WA-29)
 
